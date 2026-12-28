@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { type BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { Channels } from '../shared/channels'
+import type { Library } from './library'
 import { fileExtensions } from './media'
 import type { OutputController } from './output'
-import type { Queue } from './queue'
 import type { SiteViews } from './sites'
 import * as transitions from './state'
 import type { SlideDecks } from './slides'
@@ -15,7 +15,7 @@ type GetWindow = () => BrowserWindow | null
 
 interface Deps {
   store: Store
-  queue: Queue
+  library: Library
   output: OutputController
   sites: SiteViews
   decks: SlideDecks
@@ -31,7 +31,7 @@ function assertSender(event: IpcMainInvokeEvent, getWindow: GetWindow): void {
   }
 }
 
-export function registerIpc({ store, queue, output, sites, decks, thumbnails, control }: Deps): void {
+export function registerIpc({ store, library, output, sites, decks, thumbnails, control }: Deps): void {
   const handleFrom =
     (from: GetWindow) =>
     (channel: string, run: (...args: unknown[]) => unknown): void => {
@@ -57,29 +57,23 @@ export function registerIpc({ store, queue, output, sites, decks, thumbnails, co
       properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Videos, images, PDFs and PowerPoint', extensions: fileExtensions }]
     })
-    queue.addFiles(filePaths)
+    library.addFiles(filePaths)
   })
-  fromControl(Channels.addSite, (address) => queue.addSite(validate.parseAddress(address)))
-  fromControl(Channels.addWindow, (hwnd) => queue.addWindow(validate.parseNumber(hwnd)))
+  fromControl(Channels.addSite, (address) => library.addSite(validate.parseAddress(address)))
   fromControl(Channels.getPictures, () => thumbnails.read())
-  fromControl(Channels.removeEntry, (id) => {
-    const entryId = validate.parseId(id)
-    store.update((s) => transitions.removeEntry(s, entryId))
+  fromControl(Channels.removeSaved, (id) => {
+    const savedId = validate.parseId(id)
+    store.update((s) => transitions.removeSaved(s, savedId))
   })
-  fromControl(Channels.moveEntry, (id, index) => {
-    const entryId = validate.parseId(id)
-    const toIndex = validate.parseNumber(index)
-    store.update((s) => transitions.moveEntry(s, entryId, toIndex))
-  })
-  fromControl(Channels.previewEntry, (id) => queue.preview(validate.parseId(id)))
+  fromControl(Channels.previewSaved, (id) => library.previewSaved(validate.parseId(id)))
+  fromControl(Channels.previewWindow, (hwnd) => library.previewWindow(validate.parseNumber(hwnd)))
   fromControl(Channels.preparePattern, () => {
     const item = { id: randomUUID(), kind: 'pattern' as const, title: 'Test pattern', url: '' }
     store.update((s) => transitions.prepare(s, item))
   })
   fromControl(Channels.clearPreview, () => store.update(transitions.clearPreview))
 
-  fromControl(Channels.show, () => queue.show())
-  fromControl(Channels.showNext, () => queue.showNext())
+  fromControl(Channels.show, () => store.update(transitions.show))
   fromControl(Channels.hide, () => store.update(transitions.hide))
   fromControl(Channels.black, () => store.update(transitions.black))
   fromControl(Channels.restore, () => store.update(transitions.restore))

@@ -1,14 +1,18 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import type { Rect, SlideAction } from '../shared/types'
-import type { OpenWindow } from './window-match'
+import type { Rect, SlideAction, WindowInfo } from '../shared/types'
 
 const REPLY_TIMEOUT_MS = 5000
 /** Starting PowerPoint and opening a large deck can be slow. */
 const OPEN_TIMEOUT_MS = 60_000
 const RESTART_DELAY_MS = 2000
 const MAX_RESTARTS = 5
+
+/** A window as the helper reports it. The program's path stays in the main process. */
+export interface OpenWindow extends WindowInfo {
+  exe: string
+}
 
 interface Reply {
   error: string | null

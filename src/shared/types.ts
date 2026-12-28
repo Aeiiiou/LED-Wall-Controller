@@ -59,9 +59,10 @@ export interface WindowInfo {
   page: Rect | null
 }
 
-/** What an open window looks like, as image addresses. The icon stands in until there is a picture. */
-export interface WindowPicture {
-  hwnd: number
+/** What a card looks like, as image addresses. The icon stands in while there is no picture. */
+export interface CardPicture {
+  /** A saved item's id, or a window's handle as text */
+  key: string
   picture: string | null
   icon: string | null
 }
@@ -75,21 +76,21 @@ export interface SlidesInfo {
   nextImage: string | null
 }
 
-/** A queued item. Holds no file path, since pages never see those. */
-export interface QueueEntry {
+/** A file or website the operator added. Holds no file path, since pages never see those. */
+export interface SavedItem {
   id: string
-  kind: Exclude<ContentKind, 'pattern'>
+  kind: Exclude<ContentKind, 'pattern' | 'window'>
   title: string
   /** Kept from preparing it, and used each time it is loaded. */
   settings: Settings
-  /** The file was not there, or the app not open, when last checked. */
+  /** The file was not there when last checked. */
   missing: boolean
 }
 
 export interface Slot {
   item: ContentItem
-  /** The queue entry it was loaded from, if any. */
-  entryId: string | null
+  /** The saved item it was loaded from, if any. */
+  savedId: string | null
   settings: Settings
   /** Known once a PDF has loaded. */
   pageCount: number | null
@@ -115,9 +116,7 @@ export interface AppState {
   preview: Slot | null
   /** Loaded in the output window. */
   live: Slot | null
-  queue: QueueEntry[]
-  /** The queue entry most recently shown. Show Next continues after it. */
-  lastShownId: string | null
+  saved: SavedItem[]
   windows: WindowInfo[]
   /** Set while apps' windows can't be listed or moved. */
   windowsError: string | null
@@ -151,21 +150,19 @@ export interface ControlApi {
   onState(listener: (state: AppState) => void): Unsubscribe
   selectWall(displayId: number): Promise<void>
 
-  /** Opens a file picker and adds the chosen files to the queue. */
+  /** Opens a file picker and saves the chosen files. */
   addFiles(): Promise<void>
   addSite(address: string): Promise<void>
-  addWindow(hwnd: number): Promise<void>
-  /** Small pictures of the open windows. Takes up to a second. */
-  getPictures(): Promise<WindowPicture[]>
-  removeEntry(entryId: string): Promise<void>
-  moveEntry(entryId: string, toIndex: number): Promise<void>
-  /** Loads a queued item into PREVIEW. */
-  previewEntry(entryId: string): Promise<void>
+  removeSaved(savedId: string): Promise<void>
+  /** Small pictures of saved items and open windows. Takes up to a second. */
+  getPictures(): Promise<CardPicture[]>
+  /** These load something into PREVIEW. */
+  previewSaved(savedId: string): Promise<void>
+  previewWindow(hwnd: number): Promise<void>
   preparePattern(): Promise<void>
   clearPreview(): Promise<void>
 
   show(): Promise<void>
-  showNext(): Promise<void>
   hide(): Promise<void>
   black(): Promise<void>
   restore(): Promise<void>

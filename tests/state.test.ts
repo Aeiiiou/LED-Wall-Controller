@@ -1,10 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
-  addEntries, applyDisplays, applyReport, black, clearPreview, defaultSettings, hide, initialState, moveEntry, outputLost,
-  prepare, previewEntry, removeEntry, restore, selectWall, setSettings, setTitle, show, showEntry, stop
+  addSaved, applyDisplays, applyReport, black, clearPreview, defaultSettings, hide, initialState, outputLost,
+  prepare, previewSaved, removeSaved, restore, selectWall, setSettings, setTitle, show, stop
 } from '../src/main/state'
-import { nextEntry } from '../src/shared/queue'
-import type { ContentItem, ContentKind, DisplayInfo, QueueEntry } from '../src/shared/types'
+import type { ContentItem, ContentKind, DisplayInfo, SavedItem } from '../src/shared/types'
 
 const display = (id: number, isPrimary = false): DisplayInfo => ({
   id,
@@ -144,81 +143,49 @@ describe('settings and reports', () => {
   })
 })
 
-describe('queue', () => {
-  const entry = (id: string, kind: QueueEntry['kind'] = 'image'): QueueEntry => ({
+describe('saved files and websites', () => {
+  const entry = (id: string, kind: SavedItem['kind'] = 'image'): SavedItem => ({
     id, kind, title: id, settings: defaultSettings, missing: false
   })
-  const ids = (state: { queue: QueueEntry[] }) => state.queue.map((e) => e.id).join('')
-  const queued = addEntries(ready, [entry('a'), entry('b'), entry('c')])
-  const shown = (id: string) => showEntry(queued, id, item(`load-${id}`))
+  const saved = addSaved(ready, [entry('a'), entry('b')])
 
-  it('never changes what is live when adding, previewing, moving or removing', () => {
-    const start = shown('a')
-    let state = addEntries(start, [entry('d')])
-    state = previewEntry(state, 'c', item('x'))
-    state = moveEntry(state, 'd', 0)
-    state = removeEntry(removeEntry(state, 'a'), 'b')
+  it('never change what is live when added, previewed or removed', () => {
+    const start = show(previewSaved(saved, 'a', item('load-a')))
+    let state = addSaved(start, [entry('c')])
+    state = previewSaved(state, 'c', item('x'))
+    state = removeSaved(removeSaved(state, 'a'), 'b')
+    expect(state.saved.map((e) => e.id)).toEqual(['c'])
     expect(state.live).toBe(start.live)
     expect(state.mode).toBe('live')
-    expect(addEntries(ready, [entry('a')]).mode).toBe('off')
+    expect(addSaved(ready, [entry('a')]).mode).toBe('off')
   })
 
-  it('reorders and clamps', () => {
-    expect(ids(moveEntry(queued, 'a', 1))).toBe('bac')
-    expect(ids(moveEntry(queued, 'c', 0))).toBe('cab')
-    expect(ids(moveEntry(queued, 'a', 99))).toBe('bca')
-    expect(ids(moveEntry(queued, 'c', -5))).toBe('cab')
+  it('clear PREVIEW when removed from under it, and can’t be previewed afterwards', () => {
+    const state = removeSaved(previewSaved(saved, 'b', item('x')), 'b')
+    expect(state.preview).toBeNull()
+    expect(() => previewSaved(state, 'b', item('y'))).toThrow()
   })
 
-  it('goes through the queue in order and stops at the end', () => {
-    expect(nextEntry(queued)?.id).toBe('a')
-    expect(nextEntry(shown('a'))?.id).toBe('b')
-    expect(nextEntry(shown('c'))).toBeNull()
-    expect(nextEntry(ready)).toBeNull()
-  })
-
-  it('follows the new order after a move, and keeps its place after a removal', () => {
-    expect(nextEntry(moveEntry(shown('a'), 'c', 1))?.id).toBe('c')
-    expect(nextEntry(removeEntry(shown('b'), 'b'))?.id).toBe('c')
-    expect(nextEntry(removeEntry(shown('a'), 'a'))?.id).toBe('b')
-  })
-
-  it('continues after an item shown from PREVIEW, but not after the test pattern', () => {
-    const state = show(previewEntry(queued, 'b', item('x')))
-    expect(nextEntry(state)?.id).toBe('c')
-    expect(nextEntry(show(prepare(state, item('p', 'pattern'))))?.id).toBe('c')
-  })
-
-  it('leaves PREVIEW alone when showing directly, and needs a wall', () => {
-    const state = showEntry(prepare(queued, item('own')), 'a', item('x'))
-    expect(state).toMatchObject({ preview: { item: { id: 'own' } }, live: { entryId: 'a' }, mode: 'live' })
-    expect(() => showEntry(applyDisplays(queued, [laptop]), 'a', item('x'))).toThrow()
-  })
-
-  it('clears PREVIEW when its entry is removed', () => {
-    expect(removeEntry(previewEntry(queued, 'b', item('x')), 'b').preview).toBeNull()
-  })
-
-  it('remembers prepared settings but not changes made while live', () => {
-    let state = setSettings(previewEntry(queued, 'a', item('x')), 'preview', { fit: 'cover' })
-    expect(state.queue[0]!.settings.fit).toBe('cover')
+  it('remember prepared settings but not changes made while live', () => {
+    let state = setSettings(previewSaved(saved, 'a', item('x')), 'preview', { fit: 'cover' })
+    expect(state.saved[0]!.settings.fit).toBe('cover')
     state = setSettings(show(state), 'live', { fit: 'fill' })
-    expect(state.queue[0]!.settings.fit).toBe('cover')
-    expect(previewEntry(state, 'a', item('y')).preview!.settings.fit).toBe('cover')
+    expect(state.saved[0]!.settings.fit).toBe('cover')
+    expect(previewSaved(state, 'a', item('y')).preview!.settings.fit).toBe('cover')
   })
 
-  it('opens a PDF at its prepared page, limited to the pages it has', () => {
+  it('open a PDF at its prepared page, limited to the pages it has', () => {
     const pdf = { ...entry('p', 'pdf'), settings: { ...defaultSettings, page: 9 } }
-    const state = previewEntry(addEntries(ready, [pdf]), 'p', item('x', 'pdf'))
+    const state = previewSaved(addSaved(ready, [pdf]), 'p', item('x', 'pdf'))
     expect(state.preview!.settings.page).toBe(9)
     expect(applyReport(state, { itemId: 'x', pageCount: 4 }).preview!.settings.page).toBe(4)
   })
 
-  it('names a website after its first page only', () => {
+  it('name a website after its first page only', () => {
     const site: ContentItem = { id: 'x', kind: 'website', title: 'example.com', url: 'https://example.com/' }
-    let state = previewEntry(addEntries(ready, [{ ...entry('s', 'website'), title: 'example.com' }]), 's', site)
+    let state = previewSaved(addSaved(ready, [{ ...entry('s', 'website'), title: 'example.com' }]), 's', site)
     state = setTitle(setTitle(state, 'x', 'Home'), 'x', 'Another page')
-    expect(state.queue[0]!.title).toBe('Home')
+    expect(state.saved[0]!.title).toBe('Home')
     expect(state.preview!.item.title).toBe('Another page')
   })
 })

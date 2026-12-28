@@ -55,7 +55,7 @@ export function Content({ slot: { item, settings, page }, report, video }: Props
         <WindowCapture
           sourceId={item.url}
           fit="contain"
-          onClosed={() => report({ itemId, error: 'PowerPoint closed this presentation. Click it in the queue to open it again.' })}
+          onClosed={() => report({ itemId, error: 'PowerPoint closed this presentation. Click its card to open it again.' })}
           onFailed={() => report({ itemId, error: 'The slides could not be captured from PowerPoint.' })}
         />
       ) : null

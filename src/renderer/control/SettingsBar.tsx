@@ -84,20 +84,18 @@ export function SettingsBar({ slot, target, run }: Props) {
     case 'window':
       return (
         <div className={row}>
-          <label className="flex items-center gap-2 text-sm">
-            Show by
-            <select
-              value={settings.place}
-              onChange={(e) => change({ place: e.target.value as Settings['place'] })}
-              className={inputStyle}
-            >
-              <option value="mirror">Mirroring (app stays on the laptop)</option>
-              <option value="move">Moving the app to the wall</option>
-            </select>
-          </label>
+          <select
+            aria-label="How to show this app"
+            value={settings.place}
+            onChange={(e) => change({ place: e.target.value as Settings['place'] })}
+            className={inputStyle}
+          >
+            <option value="mirror">Mirror, app stays here</option>
+            <option value="move">Move app to the wall</option>
+          </select>
           {settings.place === 'mirror' && <FitPicker fit={settings.fit} onChange={(fit) => change({ fit })} />}
           {settings.place === 'mirror' && page && (
-            <Button pressed={settings.pageOnly} onClick={() => change({ pageOnly: !settings.pageOnly })}>Hide tabs and address bar</Button>
+            <Button label="Hide tabs and address bar" pressed={settings.pageOnly} onClick={() => change({ pageOnly: !settings.pageOnly })}>Hide tabs</Button>
           )}
         </div>
       )

@@ -1,45 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { addEntries, applyDisplays, applyReport, black, defaultSettings, hide, initialState, prepare, restore, setSettings, show, stop } from '../src/main/state'
-import { findWindow, type OpenWindow, parseSavedWindow } from '../src/main/window-match'
+import { applyDisplays, applyReport, black, defaultSettings, hide, initialState, prepare, restore, setSettings, show, stop } from '../src/main/state'
 import { WindowMover } from '../src/main/window-mover'
 import type { AppState, DisplayInfo } from '../src/shared/types'
 import { captureId, hwndOf } from '../src/shared/windows'
 
-const win = (hwnd: number, exe: string, title: string): OpenWindow => ({ hwnd, exe, title, app: '', minimized: false, covered: false, page: null })
-
-describe('findWindow', () => {
-  const word = 'C:\\Office\\WORD.EXE'
-  const open = [win(1, word, 'One'), win(2, word, 'Two'), win(3, 'C:\\calc.exe', 'Calc')]
-
-  it('prefers the same window, then the same title', () => {
-    expect(findWindow(open, { exe: word, title: 'Two' }, 1)?.hwnd).toBe(1)
-    expect(findWindow(open, { exe: word.toLowerCase(), title: 'Two' })?.hwnd).toBe(2)
-  })
-
-  it('accepts a changed title only when the app has one window', () => {
-    expect(findWindow(open, { exe: 'C:\\calc.exe', title: 'Old' })?.hwnd).toBe(3)
-    expect(findWindow(open, { exe: word, title: 'Old' })).toBeNull()
-  })
-
-  it('never guesses between windows with the same title, such as Canva’s audience and presenter views', () => {
-    const same = [win(1, word, 'Deck'), win(2, word, 'Deck')]
-    expect(findWindow(same, { exe: word, title: 'Deck' })).toBeNull()
-    expect(findWindow(same, { exe: word, title: 'Deck' }, 2)?.hwnd).toBe(2)
-  })
-
-  it('never guesses between Store apps, reused handles or unknown programs', () => {
-    const host = 'C:\\Windows\\System32\\ApplicationFrameHost.exe'
-    expect(findWindow([win(1, host, 'Photos')], { exe: host, title: 'Clock' })).toBeNull()
-    expect(findWindow([win(1, 'C:\\other.exe', 'x')], { exe: word, title: 'x' }, 1)).toBeNull()
-    expect(findWindow([win(1, '', 'x')], { exe: '', title: 'y' })).toBeNull()
-  })
-
-  it('reads saved windows and capture ids safely', () => {
-    expect(parseSavedWindow('{"exe":"a","title":"b"}')).toEqual({ exe: 'a', title: 'b' })
-    for (const bad of ['', '{}', 'null', '{"exe":1,"title":"b"}']) expect(parseSavedWindow(bad)).toBeNull()
-    expect(hwndOf(captureId(42))).toBe(42)
-    expect(hwndOf('screen:0:0')).toBeNull()
-  })
+it('reads capture ids safely', () => {
+  expect(hwndOf(captureId(42))).toBe(42)
+  expect(hwndOf('screen:0:0')).toBeNull()
 })
 
 describe('WindowMover', () => {
@@ -107,9 +74,9 @@ describe('WindowMover', () => {
     expect([mover.isPlaced, log]).toEqual([false, ['move 7 200', 'failed i7 refused']])
   })
 
-  it('does nothing while an app is only queued, prepared or mirrored', async () => {
+  it('does nothing while an app is only prepared or mirrored', async () => {
     const { log, sync } = setup()
-    await sync(addEntries(ready, [{ id: 'q', kind: 'window', title: '', settings: { ...defaultSettings, place: 'move' }, missing: false }]))
+    await sync(prepare(ready, { id: 'i', kind: 'window', title: '', url: captureId(7) }, { ...defaultSettings, place: 'move' }))
     await sync(prepare(ready, { id: 'i', kind: 'window', title: '', url: captureId(7) }))
     await sync(show(prepare(ready, { id: 'i', kind: 'window', title: '', url: captureId(7) })))
     expect(log).toEqual([])

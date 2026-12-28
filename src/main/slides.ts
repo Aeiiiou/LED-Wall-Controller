@@ -76,14 +76,14 @@ export class SlideDecks {
       return
     }
     this.decks.delete(status.show)
-    this.events.failed(status.show, 'PowerPoint closed this presentation. Click it in the queue to open it again.')
+    this.events.failed(status.show, 'PowerPoint closed this presentation. Click its card to open it again.')
   }
 
   /** The helper stopped, and closed every show with it. */
   reset(): void {
     const lost = [...this.decks.keys()]
     this.decks.clear()
-    for (const itemId of lost) this.events.failed(itemId, 'PowerPoint control stopped. Click the presentation in the queue to open it again.')
+    for (const itemId of lost) this.events.failed(itemId, 'PowerPoint control stopped. Click its card to open it again.')
   }
 
   private open(itemId: string, size: Size): void {

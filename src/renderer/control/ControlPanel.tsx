@@ -1,11 +1,9 @@
 import { type ReactNode, useEffect, useState } from 'react'
-import { nextEntry } from '../../shared/queue'
 import type { AppState, DisplayInfo, OutputMode, Slot } from '../../shared/types'
 import { APP_CLOSED, hwndOf, isOpening } from '../../shared/windows'
 import { WindowCapture } from '../content/WindowCapture'
-import { Dock, type DockTab, pixels } from './Dock'
+import { Dock, pixels } from './Dock'
 import { PreviewContent } from './PreviewPane'
-import { QueueList } from './QueueList'
 import { SettingsBar } from './SettingsBar'
 import { Button, focusRing } from './ui'
 
@@ -23,7 +21,7 @@ const readable = (error: unknown): string =>
 export function ControlPanel() {
   const [state, setState] = useState<AppState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<DockTab>('apps')
+  const [choosingWall, setChoosingWall] = useState(false)
 
   useEffect(() => {
     let pushed = false
@@ -52,15 +50,14 @@ export function ControlPanel() {
   const wall = displays.find((d) => d.id === wallId)?.bounds
   const ratio = wall ? wall.width / wall.height : 16 / 9
   const message = error ?? notice
-  const next = nextEntry(state)
   const notReady = preview !== null && (preview.error !== null || isOpening(preview))
 
   return (
     // Fits the window, so nothing scrolls away and the main buttons never move under the pointer.
-    <main className="grid h-screen grid-cols-[minmax(0,1fr)_clamp(16rem,22vw,24rem)] grid-rows-[3.25rem_minmax(0,1fr)_clamp(13rem,30vh,20rem)] gap-3 px-4 pb-4">
-      <header className="col-span-2 flex min-w-0 items-center gap-4">
+    <main className="grid h-screen grid-cols-1 grid-rows-[3.25rem_minmax(0,1fr)_clamp(13rem,30vh,20rem)] gap-3 px-4 pb-4">
+      <header className="flex min-w-0 items-center gap-4">
         <h1 className="text-lg font-semibold">WallControl</h1>
-        <WallChip displays={displays} wallId={wallId} onClick={() => setTab('displays')} />
+        <WallChip displays={displays} wallId={wallId} onClick={() => setChoosingWall(true)} />
         <div className="min-w-0 flex-1">
           {message && (
             <p role="alert" title={message} className="line-clamp-2 w-fit rounded-lg border border-amber-500/60 bg-amber-950 px-3 py-1 text-sm leading-snug text-amber-100">
@@ -79,15 +76,15 @@ export function ControlPanel() {
           slot={preview}
           ratio={ratio}
           frame="outline-preview/50"
-          footer={preview && <><SettingsBar slot={preview} target="preview" run={run} /><FrozenNote slot={preview} state={state} /></>}
+          note={preview && <FrozenNote slot={preview} state={state} />}
+          footer={preview && <SettingsBar slot={preview} target="preview" run={run} />}
           action={preview && <Button label="Clear preview" onClick={() => run(api.clearPreview)}>Clear</Button>}
         >
-          {preview ? <PreviewContent slot={preview} /> : <Empty>Pick something from the queue to prepare it here. The LED wall won’t change.</Empty>}
+          {preview ? <PreviewContent slot={preview} /> : <Empty>Click a card below to prepare it here. The LED wall won’t change.</Empty>}
         </Pane>
 
-        <div className="flex flex-col justify-center gap-3">
+        <div className="flex flex-col justify-center">
           <Button size="huge" variant="show" disabled={!preview || notReady || !hasWall} onClick={() => run(api.show)}>Show</Button>
-          <Button size="large" variant="show-next" disabled={!next || !hasWall || (notReady && preview.entryId === next.id)} onClick={() => run(api.showNext)}>Show Next</Button>
         </div>
 
         <Pane
@@ -97,7 +94,8 @@ export function ControlPanel() {
           slot={live}
           ratio={ratio}
           frame={mode === 'live' ? 'outline-live shadow-[0_0_2.25rem] shadow-live/35' : 'outline-line'}
-          footer={live && <><SettingsBar slot={live} target="live" run={run} /><FrozenNote slot={live} state={state} /></>}
+          note={live && <FrozenNote slot={live} state={state} />}
+          footer={live && <SettingsBar slot={live} target="live" run={run} />}
         >
           {mode === 'live' && live ? <Monitor key={live.item.id} slot={live} /> : <Empty>{STATUS[mode].empty}</Empty>}
         </Pane>
@@ -117,8 +115,7 @@ export function ControlPanel() {
         </section>
       </div>
 
-      <div className="row-span-2 grid min-h-0"><QueueList state={state} nextId={next?.id ?? null} run={run} /></div>
-      <Dock state={state} tab={tab} onTab={setTab} run={run} />
+      <Dock state={state} choosingWall={choosingWall} onChooseWall={setChoosingWall} run={run} />
     </main>
   )
 }
@@ -146,11 +143,13 @@ interface PaneProps {
   ratio: number
   frame: string
   children: ReactNode
+  /** Laid over the picture, so it takes no room from it. */
+  note: ReactNode
   footer: ReactNode
   action?: ReactNode
 }
 
-function Pane({ name, tag, tagStyle, slot, ratio, frame, children, footer, action }: PaneProps) {
+function Pane({ name, tag, tagStyle, slot, ratio, frame, children, note, footer, action }: PaneProps) {
   return (
     <section aria-label={name} className="flex min-h-0 min-w-0 flex-col gap-3 rounded-2xl border border-line bg-panel p-3">
       <div className="flex h-8 shrink-0 items-center gap-3">
@@ -161,10 +160,11 @@ function Pane({ name, tag, tagStyle, slot, ratio, frame, children, footer, actio
       {/* The same shape as the wall, as large as fits, so what fits here fits there. */}
       <div data-screen className="flex [container-type:size] min-h-0 flex-1 items-center justify-center p-0.5">
         <div
-          className={`overflow-hidden rounded-md bg-black outline-2 ${frame}`}
+          className={`relative overflow-hidden rounded-md bg-black outline-2 ${frame}`}
           style={{ aspectRatio: ratio, width: `min(100cqw, ${100 * ratio}cqh)` }}
         >
           {slot?.error ? <Empty>{slot.error}</Empty> : children}
+          {note}
         </div>
       </div>
       <div className="max-h-[45%] min-h-9 shrink-0 space-y-2 overflow-y-auto p-0.5">{footer}</div>
@@ -181,7 +181,7 @@ function FrozenNote({ slot, state }: { slot: Slot; state: AppState }) {
   const found = slot.item.kind === 'window' ? state.windows.find((w) => w.hwnd === hwnd) : undefined
   if (!found?.minimized && !found?.covered) return null
   return (
-    <p className="text-sm text-amber-300">
+    <p className="absolute inset-x-0 bottom-0 bg-black/85 px-3 py-1.5 text-xs text-amber-300">
       {found.minimized
         ? 'This app is minimized, so its picture is frozen. Open it from the taskbar.'
         : 'Another window completely covers this one, so its picture is frozen. Move that window until part of this one shows.'}

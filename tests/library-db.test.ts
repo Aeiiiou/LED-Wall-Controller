@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { openSavedQueue, type SavedEntry } from '../src/main/queue-db'
+import { openLibrary, type SavedEntry } from '../src/main/library-db'
 import { defaultSettings } from '../src/main/state'
 
 let dir: string
@@ -19,32 +19,32 @@ const entry = (id: string): SavedEntry => ({
   id, kind: 'video', title: `Clip “${id}”`, source: `C:\\Shows\\${id}.mp4`, settings: { ...defaultSettings, loop: true }, missing: false
 })
 
-it('keeps order, settings and place across reopening', () => {
-  const first = openSavedQueue(path)
-  expect(first.saved).toEqual({ entries: [], lastShownId: null })
-  first.db!.save({ entries: [entry('a'), entry('b')], lastShownId: 'a' })
-  first.db!.save({ entries: [entry('b'), entry('a'), entry('c')], lastShownId: 'b' })
+it('keeps order and settings across reopening', () => {
+  const first = openLibrary(path)
+  expect(first.saved).toEqual([])
+  first.db!.save([entry('a'), entry('b')])
+  first.db!.save([entry('b'), entry('a'), entry('c')])
   first.db!.close()
 
-  const second = openSavedQueue(path)
-  expect(second.saved).toEqual({ entries: [entry('b'), entry('a'), entry('c')], lastShownId: 'b' })
+  const second = openLibrary(path)
+  expect(second.saved).toEqual([entry('b'), entry('a'), entry('c')])
   expect(second.notice).toBeNull()
   second.db!.close()
 })
 
 it('keeps the previous save if a new one fails', () => {
-  const { db } = openSavedQueue(path)
-  db!.save({ entries: [entry('a')], lastShownId: null })
-  expect(() => db!.save({ entries: [entry('b'), entry('b')], lastShownId: null })).toThrow()
-  expect(db!.load().entries).toEqual([entry('a')])
+  const { db } = openLibrary(path)
+  db!.save([entry('a')])
+  expect(() => db!.save([entry('b'), entry('b')])).toThrow()
+  expect(db!.load()).toEqual([entry('a')])
   db!.close()
 })
 
 it('sets a damaged file aside and starts again', () => {
   writeFileSync(path, 'this is not a database, just text that is long enough to be read as a header')
-  const { db, saved, notice } = openSavedQueue(path)
+  const { db, saved, notice } = openLibrary(path)
   expect(db).not.toBeNull()
-  expect(saved.entries).toEqual([])
+  expect(saved).toEqual([])
   expect(notice).toMatch(/damaged/)
   db!.close()
   const aside = readdirSync(dir).find((name) => name.includes('.damaged-'))!
@@ -55,20 +55,36 @@ it('leaves a file from a newer version untouched and runs without saving', () =>
   const newer = new DatabaseSync(path)
   newer.exec('PRAGMA user_version = 99')
   newer.close()
-  const { db, notice } = openSavedQueue(path)
+  const { db, notice } = openLibrary(path)
   expect(db).toBeNull()
   expect(notice).toBeTruthy()
   expect(readdirSync(dir)).toEqual(['queue.db'])
 })
 
 it('uses default settings when saved ones are unreadable', () => {
-  const { db } = openSavedQueue(path)
-  db!.save({ entries: [entry('a')], lastShownId: null })
+  const { db } = openLibrary(path)
+  db!.save([entry('a')])
   db!.close()
   const raw = new DatabaseSync(path)
   raw.exec("UPDATE queue SET settings = '{\"volume\":\"loud\"}'")
   raw.close()
-  const again = openSavedQueue(path)
-  expect(again.saved.entries[0]!.settings).toEqual(defaultSettings)
+  const again = openLibrary(path)
+  expect(again.saved[0]!.settings).toEqual(defaultSettings)
   again.db!.close()
+})
+
+it('leaves apps queued by an older version where they are', () => {
+  const { db } = openLibrary(path)
+  db!.close()
+  const raw = new DatabaseSync(path)
+  raw.exec("INSERT INTO queue VALUES ('w', 0, 'window', 'App', '{}', '{}')")
+  raw.close()
+  const again = openLibrary(path)
+  expect(again.saved).toEqual([])
+  again.db!.save([entry('a')])
+  expect(again.db!.load()).toEqual([entry('a')])
+  again.db!.close()
+  const after = new DatabaseSync(path)
+  expect(after.prepare("SELECT id FROM queue WHERE kind = 'window'").all()).toHaveLength(1)
+  after.close()
 })

@@ -4,10 +4,10 @@ import { Channels } from '../shared/channels'
 import { APP_CLOSED, captureId, hwndOf } from '../shared/windows'
 import { readDisplays, watchDisplays } from './displays'
 import { registerIpc } from './ipc'
+import { Library } from './library'
+import { openLibrary } from './library-db'
 import { addPicture, filePath, handleScheme, registerScheme, retainFiles } from './media'
 import { OutputController } from './output'
-import { Queue } from './queue'
-import { openSavedQueue } from './queue-db'
 import { SiteViews } from './sites'
 import { SlideDecks } from './slides'
 import { startSnapshots } from './snapshots'
@@ -58,18 +58,19 @@ function start(): void {
   store.update((s) => applyDisplays(s, readDisplays()))
   watchDisplays((displays) => store.update((s) => applyDisplays(s, displays)))
 
-  const { db, saved, notice } = openSavedQueue(join(app.getPath('userData'), 'wallcontrol.db'))
-  const queue = new Queue(store, db, saved, (hwnd) => {
+  const { db, saved, notice } = openLibrary(join(app.getPath('userData'), 'wallcontrol.db'))
+  const library = new Library(store, db, saved, (hwnd) => {
     helper.reveal(hwnd).catch((error: unknown) => console.error('Could not un-minimize a window', error))
   })
   if (notice) store.update((s) => ({ ...s, notice }))
   app.on('will-quit', () => {
     helper.stop()
-    queue.flush()
+    library.flush()
     db?.close()
   })
 
-  registerIpc({ store, queue, output, sites, decks, thumbnails: new Thumbnails(() => queue.openWindows), control: () => control })
+  const thumbnails = new Thumbnails(library, () => store.state, (itemId) => sites.contents(itemId))
+  registerIpc({ store, library, output, sites, decks, thumbnails, control: () => control })
 
   control = createControlWindow()
   control.on('closed', () => {
@@ -90,7 +91,7 @@ function start(): void {
   output.warmUp()
   helper.listen({
     windows: (windows) => {
-      queue.setWindows(windows)
+      library.setWindows(windows)
       for (const slot of [store.state.preview, store.state.live]) {
         const hwnd = slot?.item.kind === 'window' && !slot.error ? hwndOf(slot.item.url) : null
         if (!slot || hwnd === null || windows.some((w) => w.hwnd === hwnd)) continue
