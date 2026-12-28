@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { SlideDecks } from '../src/main/slides'
 import { applyDisplays, applyReport, black, clearPreview, deckOpened, initialState, prepare, restore, setSlides, setWindows, show } from '../src/main/state'
 import type { AppState, DisplayInfo, WindowInfo } from '../src/shared/types'
@@ -83,8 +83,10 @@ describe('SlideDecks', () => {
     set(deck('a'))
     set(clearPreview(get()))
     await flush()
-    expect(log).toEqual(['open a a.pptx 100', 'close a'])
     expect(get().preview).toBeNull()
+    // Only once the pages have had time to stop capturing it.
+    expect(log).toEqual(['open a a.pptx 100'])
+    await vi.waitFor(() => expect(log).toEqual(['open a a.pptx 100', 'close a']))
   })
 
   it('follows the size of the wall', async () => {

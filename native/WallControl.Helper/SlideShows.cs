@@ -25,6 +25,8 @@ internal sealed class SlideShows : IDisposable
     private const int StateRunning = 1;
     private const int StatePaused = 2;
     private const int BodyPlaceholder = 2;
+    /// <summary>"Object does not exist"</summary>
+    private const uint ObjectGone = 0x80048010;
     private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(400);
     private static readonly TimeSpan BusyLimit = TimeSpan.FromSeconds(8);
 
@@ -123,6 +125,8 @@ internal sealed class SlideShows : IDisposable
             // The app has its own controls. PowerPoint's would cover the laptop screen.
             settings.ShowPresenterView = MsoFalse;
             StayOnLastSlide(deck);
+            // It is only a copy, so there must never be anything to ask about saving.
+            deck.Saved = MsoTrue;
 
             var before = AudienceWindows().ToHashSet();
             var front = Native.GetForegroundWindow();
@@ -326,22 +330,33 @@ internal sealed class SlideShows : IDisposable
     private void Close(string id)
     {
         if (!shows.Remove(id, out var show)) return;
-        try { if (Native.IsWindow(show.Hwnd)) show.Window.View.Exit(); }
-        catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
-        CloseDeck(show.Deck);
+        CloseDeck(show.Deck, show);
         owned.TryRemove(show.Hwnd, out _);
         DeleteFolder(show.Folder);
         QuitIfUnused();
     }
 
-    private static void CloseDeck(dynamic deck)
+    /// <summary>
+    /// Marks the copy as saved first: PowerPoint closes it by itself when its show ends, and would
+    /// otherwise ask whether to save changes, then do nothing else until someone answers.
+    /// </summary>
+    private static void CloseDeck(dynamic deck, Show? show = null)
     {
         try
         {
-            deck.Saved = MsoTrue;
-            deck.Close();
+            WhenFree(() =>
+            {
+                deck.Saved = MsoTrue;
+                if (show is not null && Native.IsWindow(show.Hwnd)) show.Window.View.Exit();
+                deck.Close();
+                return true;
+            });
         }
-        catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+        catch (COMException e) when ((uint)e.HResult == ObjectGone) { }
+        catch (Exception e) when (e is COMException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            Console.Error.WriteLine($"Could not close a presentation: {e.HResult:X8} {e.Message}");
+        }
     }
 
     private void QuitIfUnused()

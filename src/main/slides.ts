@@ -23,6 +23,9 @@ interface Deck {
 /** Used until a wall is connected. */
 const DEFAULT_SIZE: Size = { width: 1920, height: 1080 }
 
+/** Closing a window that is still being captured can stop Windows from capturing anything else. */
+const CLOSE_DELAY_MS = 500
+
 const log = (error: unknown): void => console.error('PowerPoint', error)
 
 /** Keeps one PowerPoint show open per loaded deck. Only what is live on the wall may advance by itself. */
@@ -41,7 +44,8 @@ export class SlideDecks {
     for (const itemId of this.decks.keys()) {
       if (loaded.includes(itemId)) continue
       this.decks.delete(itemId)
-      this.powerPoint.closeShow(itemId).catch(log)
+      // The pages stop capturing it as soon as they get this state.
+      setTimeout(() => this.powerPoint.closeShow(itemId).catch(log), CLOSE_DELAY_MS)
     }
 
     const wall = state.displays.find((d) => d.id === state.wallId)
