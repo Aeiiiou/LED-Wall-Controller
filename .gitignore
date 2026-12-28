@@ -10,3 +10,7 @@ coverage/
 .claude/settings.local.json
 .DS_Store
 Thumbs.db
+
+# .NET
+native/**/bin/
+native/**/obj/

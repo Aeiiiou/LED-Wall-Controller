@@ -33,7 +33,8 @@ const settingChecks: Record<keyof Settings, (v: unknown) => boolean> = {
   volume: isNumber,
   fit: (v) => v === 'contain' || v === 'cover' || v === 'fill',
   page: isNumber,
-  zoom: isNumber
+  zoom: isNumber,
+  place: (v) => v === 'mirror' || v === 'move'
 }
 
 export function parseSettings(v: unknown): Partial<Settings> {

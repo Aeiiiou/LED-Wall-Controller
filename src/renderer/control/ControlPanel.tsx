@@ -1,6 +1,9 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { nextEntry } from '../../shared/queue'
 import type { AppState, DisplayInfo, OutputMode, Slot } from '../../shared/types'
+import { APP_CLOSED, hwndOf } from '../../shared/windows'
+import { WindowCapture } from '../content/WindowCapture'
+import { OpenApps } from './OpenApps'
 import { PreviewContent } from './PreviewPane'
 import { QueueList } from './QueueList'
 import { SettingsBar } from './SettingsBar'
@@ -90,7 +93,7 @@ export function ControlPanel() {
               slot={preview}
               ratio={ratio}
               frame="border-emerald-700"
-              footer={preview && <SettingsBar slot={preview} target="preview" run={run} />}
+              footer={preview && <><SettingsBar slot={preview} target="preview" run={run} /><FrozenNote slot={preview} state={state} /></>}
               action={preview && <Button onClick={() => run(api.clearPreview)}>Clear preview</Button>}
             >
               {preview ? <PreviewContent slot={preview} /> : <Empty>Add something, or pick an item from the queue, to prepare it here. The LED wall won’t change.</Empty>}
@@ -102,12 +105,13 @@ export function ControlPanel() {
               slot={live}
               ratio={ratio}
               frame={mode === 'live' ? 'border-red-600' : 'border-neutral-700'}
-              footer={live && <SettingsBar slot={live} target="live" run={run} />}
+              footer={live && <><SettingsBar slot={live} target="live" run={run} /><FrozenNote slot={live} state={state} /></>}
             >
-              {mode === 'live' && live ? <Monitor key={live.item.id} title={live.item.title} /> : <Empty>{STATUS[mode].empty}</Empty>}
+              {mode === 'live' && live ? <Monitor key={live.item.id} slot={live} /> : <Empty>{STATUS[mode].empty}</Empty>}
             </Pane>
           </div>
 
+          <OpenApps windows={state.windows} error={state.windowsError} run={run} />
           <Displays displays={displays} wallId={wallId} locked={onWall} onSelect={(id) => run(() => api.selectWall(id))} />
         </div>
         <QueueList state={state} nextId={next?.id ?? null} run={run} />
@@ -187,12 +191,22 @@ function Empty({ children }: { children: ReactNode }) {
   return <p className="flex h-full items-center justify-center p-6 text-center text-neutral-400">{children}</p>
 }
 
+function FrozenNote({ slot, state }: { slot: Slot; state: AppState }) {
+  const hwnd = hwndOf(slot.item.url)
+  if (!state.windows.some((w) => w.hwnd === hwnd && w.minimized)) return null
+  return <p className="text-sm text-amber-300">This app is minimized, so its picture is frozen. Open it from the taskbar.</p>
+}
+
 /** A real picture of the wall, refreshed about once a second. */
-function Monitor({ title }: { title: string }) {
+function Monitor({ slot: { item, settings } }: { slot: Slot }) {
   const [picture, setPicture] = useState<string | null>(null)
   useEffect(() => window.wallControl.onSnapshot(setPicture), [])
+  if (item.kind === 'window' && settings.place === 'move') {
+    const onClosed = () => void window.wallControl.report({ itemId: item.id, error: APP_CLOSED }).catch(console.error)
+    return <WindowCapture sourceId={item.url} fit="contain" onClosed={onClosed} />
+  }
   return picture ? (
-    <img src={picture} alt={`${title}, as shown on the LED wall`} className="h-full w-full object-contain" />
+    <img src={picture} alt={`${item.title}, as shown on the LED wall`} className="h-full w-full object-contain" />
   ) : (
     <Empty>Waiting for a picture of the LED wall…</Empty>
   )

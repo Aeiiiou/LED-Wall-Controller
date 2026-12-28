@@ -3,10 +3,12 @@ import { existsSync } from 'node:fs'
 import { basename } from 'node:path'
 import { nextEntry } from '../shared/queue'
 import type { ContentItem, QueueEntry } from '../shared/types'
+import { captureId } from '../shared/windows'
 import { createFileItem, fileKind } from './media'
 import type { QueueDb, SavedQueue } from './queue-db'
 import * as transitions from './state'
 import type { Store } from './store'
+import { findWindow, type OpenWindow, parseSavedWindow } from './window-match'
 
 const SAVE_DELAY_MS = 300
 
@@ -14,17 +16,22 @@ const SAVE_DELAY_MS = 300
 export class Queue {
   /** File paths and addresses by entry id. Kept here so they never reach a page. */
   private readonly sources = new Map<string, string>()
+  /** The window each app entry last used, while it stays open. */
+  private readonly hwnds = new Map<string, number>()
+  private windows: OpenWindow[] = []
   private saved: Pick<SavedQueue, 'lastShownId'> & { queue: QueueEntry[] }
   private timer: NodeJS.Timeout | null = null
 
   constructor(
     private readonly store: Store,
     private readonly db: QueueDb | null,
-    { entries, lastShownId }: SavedQueue
+    { entries, lastShownId }: SavedQueue,
+    /** Un-minimizes a window, since a minimized one has no picture. */
+    private readonly reveal: (hwnd: number) => void
   ) {
     const queue = entries.map(({ source, ...entry }) => {
       this.sources.set(entry.id, source)
-      return { ...entry, missing: entry.kind !== 'website' && !existsSync(source) }
+      return { ...entry, missing: !this.isAvailable(entry, source) }
     })
     this.saved = { queue, lastShownId }
     store.update((s) => ({ ...s, queue, lastShownId }))
@@ -40,6 +47,29 @@ export class Queue {
 
   addSite(address: string): void {
     this.add([this.createEntry('website', new URL(address).host, address)])
+  }
+
+  addWindow(hwnd: number): void {
+    const found = this.windows.find((w) => w.hwnd === hwnd)
+    if (!found) throw new Error('That app is no longer open.')
+    const { exe, title } = found
+    const entry = this.createEntry('window', title, JSON.stringify({ exe, title }))
+    this.hwnds.set(entry.id, hwnd)
+    this.add([entry])
+  }
+
+  /** Takes the latest list of open windows, and marks queued apps that aren't open. */
+  setWindows(windows: OpenWindow[]): void {
+    this.windows = windows
+    this.store.update((s) => {
+      const isStale = (e: QueueEntry): boolean => e.kind === 'window' && e.missing === this.isAvailable(e, this.sources.get(e.id)!)
+      return {
+        ...s,
+        windows: windows.map(({ hwnd, title, app, minimized }) => ({ hwnd, title, app, minimized })),
+        windowsError: null,
+        queue: s.queue.some(isStale) ? s.queue.map((e) => (isStale(e) ? { ...e, missing: !e.missing } : e)) : s.queue
+      }
+    })
   }
 
   preview(entryId: string): void {
@@ -111,9 +141,26 @@ export class Queue {
     if (!entry || !source) throw new Error('That item is no longer in the queue.')
     if (entry.kind === 'website') return { id: randomUUID(), kind: 'website', title: entry.title, url: source }
 
-    const missing = !existsSync(source)
+    const missing = !this.isAvailable(entry, source)
     if (missing !== entry.missing) this.store.update((s) => transitions.changeEntry(s, entryId, { missing }))
+    if (entry.kind === 'window') {
+      const found = this.findWindow(entry, source)
+      if (!found) throw new Error(`“${entry.title}” isn’t open. Open the app again, or remove it from the queue.`)
+      this.hwnds.set(entryId, found.hwnd)
+      if (found.minimized) this.reveal(found.hwnd)
+      return { id: randomUUID(), kind: 'window', title: found.title, url: captureId(found.hwnd) }
+    }
     if (missing) throw new Error(`“${entry.title}” can’t be found. Put the file back where it was, or remove it from the queue.`)
     return createFileItem(source)
+  }
+
+  private isAvailable(entry: Pick<QueueEntry, 'id' | 'kind'>, source: string): boolean {
+    if (entry.kind === 'website') return true
+    return entry.kind === 'window' ? this.findWindow(entry, source) !== null : existsSync(source)
+  }
+
+  private findWindow({ id }: Pick<QueueEntry, 'id'>, source: string): OpenWindow | null {
+    const saved = parseSavedWindow(source)
+    return saved && findWindow(this.windows, saved, this.hwnds.get(id))
   }
 }

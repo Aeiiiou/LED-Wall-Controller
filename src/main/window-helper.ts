@@ -1,0 +1,130 @@
+import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
+import { join } from 'node:path'
+import { createInterface } from 'node:readline'
+import type { Rect } from '../shared/types'
+import type { OpenWindow } from './window-match'
+
+const REPLY_TIMEOUT_MS = 5000
+const RESTART_DELAY_MS = 2000
+const MAX_RESTARTS = 5
+
+interface Reply {
+  error: string | null
+  closed?: boolean
+}
+
+type Message = { windows: OpenWindow[] } | ({ id: number } & Reply)
+
+interface Events {
+  windows(windows: OpenWindow[]): void
+  /** The helper stopped. Windows it had moved may still be on the wall. */
+  down(): void
+}
+
+/**
+ * Runs the C# program that finds and moves other apps' windows.
+ *
+ * Start it before the app is ready. Windows lets a new process inherit handles that are
+ * open for another one being launched, and a helper started alongside a page's process
+ * can hold that page's pipe open. The app then never learns that the page crashed.
+ */
+export class WindowHelper {
+  private child: ChildProcessWithoutNullStreams | null = null
+  private readonly waiting = new Map<number, (reply: Reply) => void>()
+  private lastId = 0
+  private restarts = 0
+  private stopped = false
+  private events: Events | null = null
+  private latest: OpenWindow[] | null = null
+
+  /** Reports to these from now on, starting with anything already known. */
+  listen(events: Events): void {
+    this.events = events
+    if (this.latest) events.windows(this.latest)
+    else if (!this.child) events.down()
+  }
+
+  start(): void {
+    const path = join(import.meta.dirname, '../native/WallControl.Helper.exe')
+    // Detached, so that if this app crashes the helper lives long enough to put windows back.
+    const child = spawn(path, [String(process.pid)], { detached: true, windowsHide: true })
+    this.child = child
+    child.unref()
+    child.stdin.on('error', () => {})
+    child.stderr.on('data', (data: Buffer) => console.error('Window helper:', data.toString()))
+    createInterface({ input: child.stdout }).on('line', (line) => this.receive(line))
+
+    let ended = false
+    const end = (reason: unknown): void => {
+      if (ended) return
+      ended = true
+      this.child = null
+      this.latest = null
+      for (const reply of this.waiting.values()) reply({ error: 'Window control stopped working. Try again.' })
+      this.waiting.clear()
+      if (this.stopped) return
+      console.error('Window helper stopped', reason)
+      this.events?.down()
+      if (this.restarts++ < MAX_RESTARTS) setTimeout(() => !this.stopped && this.start(), RESTART_DELAY_MS)
+    }
+    child.on('error', end)
+    child.on('exit', end)
+  }
+
+  /** Closing its input tells the helper to put every window back and exit. */
+  stop(): void {
+    this.stopped = true
+    this.child?.stdin.end()
+  }
+
+  /** Fills the display at these real-pixel bounds with the window. */
+  async move(hwnd: number, bounds: Rect): Promise<void> {
+    await this.call({ cmd: 'move', hwnd, ...bounds })
+  }
+
+  async return(hwnd: number): Promise<void> {
+    await this.call({ cmd: 'return', hwnd })
+  }
+
+  async reveal(hwnd: number): Promise<void> {
+    await this.call({ cmd: 'reveal', hwnd })
+  }
+
+  /** Whether the window is gone for good, rather than hidden or on another virtual desktop. */
+  async isClosed(hwnd: number): Promise<boolean> {
+    return (await this.call({ cmd: 'check', hwnd })).closed === true
+  }
+
+  private call(request: { cmd: string; hwnd: number }): Promise<Reply> {
+    return new Promise((resolve, reject) => {
+      if (!this.child) {
+        reject(new Error('Window control is not running.'))
+        return
+      }
+      const id = ++this.lastId
+      const settle = (reply: Reply): void => {
+        clearTimeout(timer)
+        this.waiting.delete(id)
+        if (reply.error) reject(new Error(reply.error))
+        else resolve(reply)
+      }
+      const timer = setTimeout(() => settle({ error: 'This app is not responding.' }), REPLY_TIMEOUT_MS)
+      this.waiting.set(id, settle)
+      this.child.stdin.write(`${JSON.stringify({ id, ...request })}\n`)
+    })
+  }
+
+  private receive(line: string): void {
+    let message: Message
+    try {
+      message = JSON.parse(line) as Message
+    } catch {
+      console.error('Window helper sent something unreadable')
+      return
+    }
+    if ('windows' in message) {
+      this.latest = message.windows
+      this.events?.windows(message.windows)
+    } else this.waiting.get(message.id)?.(message)
+  }
+}

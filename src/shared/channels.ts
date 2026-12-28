@@ -4,6 +4,7 @@ export const Channels = {
   selectWall: 'control:select-wall',
   addFiles: 'control:add-files',
   addSite: 'control:add-site',
+  addWindow: 'control:add-window',
   removeEntry: 'control:remove-entry',
   moveEntry: 'control:move-entry',
   previewEntry: 'control:preview-entry',

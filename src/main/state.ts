@@ -20,10 +20,12 @@ export const initialState: AppState = {
   live: null,
   queue: [],
   lastShownId: null,
+  windows: [],
+  windowsError: null,
   notice: null
 }
 
-export const defaultSettings: Settings = { paused: false, loop: false, volume: 1, fit: 'contain', page: 1, zoom: 1 }
+export const defaultSettings: Settings = { paused: false, loop: false, volume: 1, fit: 'contain', page: 1, zoom: 1, place: 'mirror' }
 
 /** Whether the output window is covering the wall. */
 export const isOnWall = (mode: OutputMode): boolean => mode === 'live' || mode === 'black'

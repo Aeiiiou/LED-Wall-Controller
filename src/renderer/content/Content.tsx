@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react'
 import type { ItemReport, Slot } from '../../shared/types'
+import { APP_CLOSED } from '../../shared/windows'
 import { PdfPage } from './PdfPage'
 import { TestPattern } from './TestPattern'
+import { WindowCapture } from './WindowCapture'
 
 interface Props {
   slot: Slot
@@ -35,6 +37,15 @@ export function Content({ slot: { item, settings }, report, video }: Props) {
           page={settings.page}
           onPages={(pageCount) => report({ itemId, pageCount })}
           onError={(error) => report({ itemId, error })}
+        />
+      )
+    case 'window':
+      return (
+        <WindowCapture
+          sourceId={item.url}
+          fit={settings.fit}
+          onClosed={() => report({ itemId, error: APP_CLOSED })}
+          onFailed={() => report({ itemId, error: 'This app’s window could not be mirrored. Try adding it again.' })}
         />
       )
     case 'website':

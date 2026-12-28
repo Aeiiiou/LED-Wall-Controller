@@ -56,6 +56,7 @@ export function registerIpc({ store, queue, output, sites, control }: Deps): voi
     queue.addFiles(filePaths)
   })
   fromControl(Channels.addSite, (address) => queue.addSite(validate.parseAddress(address)))
+  fromControl(Channels.addWindow, (hwnd) => queue.addWindow(validate.parseNumber(hwnd)))
   fromControl(Channels.removeEntry, (id) => {
     const entryId = validate.parseId(id)
     store.update((s) => transitions.removeEntry(s, entryId))

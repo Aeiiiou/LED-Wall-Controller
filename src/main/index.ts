@@ -1,6 +1,7 @@
 import { join } from 'node:path'
-import { app, type BrowserWindow, session } from 'electron'
+import { app, type BrowserWindow, screen, session } from 'electron'
 import { Channels } from '../shared/channels'
+import { APP_CLOSED, hwndOf } from '../shared/windows'
 import { readDisplays, watchDisplays } from './displays'
 import { registerIpc } from './ipc'
 import { handleScheme, registerScheme, retainFiles } from './media'
@@ -11,18 +12,29 @@ import { SiteViews } from './sites'
 import { startSnapshots } from './snapshots'
 import { applyDisplays, applyReport, clearError, outputLost, setTitle } from './state'
 import { Store } from './store'
+import { WindowHelper } from './window-helper'
+import { WindowMover } from './window-mover'
 import { createControlWindow } from './windows'
 
 let control: BrowserWindow | null = null
+const helper = new WindowHelper()
 
 function start(): void {
-  session.defaultSession.setPermissionRequestHandler((_contents, _permission, callback) =>
-    callback(false)
-  )
   handleScheme()
 
   const store = new Store()
-  const output = new OutputController(() => store.update(outputLost))
+  const output = new OutputController(
+    () => store.update(outputLost),
+    () => mover.isPlaced
+  )
+  const mover = new WindowMover(helper, (bounds) => screen.dipToScreenRect(null, bounds), {
+    settled: () => output.refresh(),
+    failed: (itemId, error) => store.update((s) => applyReport(s, { itemId, error }))
+  })
+  // The app's own pages may capture windows. Nothing else is allowed, including cameras and microphones.
+  session.defaultSession.setPermissionRequestHandler((contents, permission, callback) =>
+    callback(permission === 'display-capture' && (contents === control?.webContents || contents === output.window?.webContents))
+  )
   const sites = new SiteViews(
     () => control,
     () => output.window,
@@ -37,9 +49,12 @@ function start(): void {
   watchDisplays((displays) => store.update((s) => applyDisplays(s, displays)))
 
   const { db, saved, notice } = openSavedQueue(join(app.getPath('userData'), 'wallcontrol.db'))
-  const queue = new Queue(store, db, saved)
+  const queue = new Queue(store, db, saved, (hwnd) => {
+    helper.reveal(hwnd).catch((error: unknown) => console.error('Could not un-minimize a window', error))
+  })
   if (notice) store.update((s) => ({ ...s, notice }))
   app.on('will-quit', () => {
+    helper.stop()
     queue.flush()
     db?.close()
   })
@@ -54,16 +69,38 @@ function start(): void {
 
   store.subscribe((state) => {
     sites.release(state)
+    mover.sync(state)
     output.sync(state)
     sites.attach(state)
     retainFiles(new Set([state.preview, state.live].flatMap((slot) => (slot ? [slot.item.id] : []))))
     control?.webContents.send(Channels.state, state)
   })
 
+  output.warmUp()
+  helper.listen({
+    windows: (windows) => {
+      queue.setWindows(windows)
+      for (const slot of [store.state.preview, store.state.live]) {
+        const hwnd = slot && !slot.error ? hwndOf(slot.item.url) : null
+        if (!slot || hwnd === null || windows.some((w) => w.hwnd === hwnd)) continue
+        helper.isClosed(hwnd).then(
+          (closed) => closed && store.update((s) => applyReport(s, { itemId: slot.item.id, error: APP_CLOSED })),
+          (error: unknown) => console.error('Could not check a window', error)
+        )
+      }
+    },
+    down: () => {
+      mover.reset()
+      store.update((s) => ({ ...s, windows: [], windowsError: 'Other apps can’t be listed or moved right now.' }))
+    }
+  })
+
   startSnapshots(
     () => {
       const { mode, live } = store.state
       if (mode !== 'live' || !live || !control || control.isMinimized()) return null
+      // A moved app covers the wall instead of the output window. The control page captures it directly.
+      if (live.item.kind === 'window' && live.settings.place === 'move') return null
       return live.item.kind === 'website' ? sites.contents(live.item.id) : (output.window?.webContents ?? null)
     },
     (dataUrl) => control?.webContents.send(Channels.snapshot, dataUrl)
@@ -83,6 +120,7 @@ if (!app.requestSingleInstanceLock()) {
     if (control?.isMinimized()) control.restore()
     control?.focus()
   })
+  helper.start()
   app.whenReady().then(start).catch((error: unknown) => {
     console.error('WallControl failed to start', error)
     app.exit(1)

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { AppState, QueueEntry } from '../../shared/types'
 import { Button } from './ui'
 
-const KIND: Record<QueueEntry['kind'], string> = { image: 'Image', video: 'Video', pdf: 'PDF', website: 'Website' }
+const KIND: Record<QueueEntry['kind'], string> = { image: 'Image', video: 'Video', pdf: 'PDF', website: 'Website', window: 'App' }
 
 interface Props {
   state: AppState
@@ -26,7 +26,7 @@ export function QueueList({ state: { queue, preview, live, mode }, nextId, run }
       <p className="text-sm text-neutral-400">
         {queue.length
           ? 'Click an item to prepare it in PREVIEW. Drag to reorder.'
-          : 'Files and websites you add are kept here, in order, until you remove them.'}
+          : 'Files, websites and apps you add are kept here, in order, until you remove them.'}
       </p>
       <ol className="space-y-2 overflow-y-auto lg:max-h-[calc(100vh-16rem)]">
         {queue.map((entry, index) => (
@@ -62,7 +62,7 @@ export function QueueList({ state: { queue, preview, live, mode }, nextId, run }
                 <span className="block truncate" title={entry.title}>{entry.title}</span>
                 <span className="mt-0.5 flex items-center gap-1.5">
                   <span className="text-sm text-neutral-400">{KIND[entry.kind]}</span>
-                  {entry.missing && <Tag style="bg-amber-400 text-black">FILE MISSING</Tag>}
+                  {entry.missing && <Tag style="bg-amber-400 text-black">{entry.kind === 'window' ? 'NOT OPEN' : 'FILE MISSING'}</Tag>}
                   {live?.entryId === entry.id &&
                     (mode === 'live' ? <Tag style="bg-red-600 text-white">LIVE</Tag> : <Tag style="bg-neutral-600 text-white">LOADED</Tag>)}
                   {preview?.entryId === entry.id && <Tag style="bg-emerald-700 text-white">PREVIEW</Tag>}

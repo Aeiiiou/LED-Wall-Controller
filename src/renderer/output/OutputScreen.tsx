@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ItemReport, OutputState, Slot } from '../../shared/types'
 import { Content, VIDEO_ERROR } from '../content/Content'
 
@@ -6,7 +6,7 @@ const report = (value: ItemReport): void => void window.wallOutput.report(value)
 
 export function OutputScreen() {
   // Black until the real state is known, so nothing flashes on the wall.
-  const [{ mode, slot }, setState] = useState<OutputState>({ mode: 'black', slot: null })
+  const [{ mode, slot, next }, setState] = useState<OutputState>({ mode: 'black', slot: null, next: null })
 
   useEffect(() => {
     let pushed = false
@@ -18,25 +18,29 @@ export function OutputScreen() {
     return unsubscribe
   }, [])
 
-  const isLive = mode === 'live'
+  // The keys keep an item's elements, already loaded and running, when it goes from PREVIEW to live.
   return (
-    <main className="h-screen w-screen cursor-none overflow-hidden bg-black">
-      {/* Black Screen hides the content but keeps it loaded, so Restore continues where it was. */}
-      <div className={`h-full w-full ${isLive ? '' : 'invisible'}`}>
-        {slot && !slot.error && (
-          <Content
-            key={slot.item.id}
-            slot={slot}
-            report={report}
-            video={<WallVideo slot={slot} playing={isLive && !slot.settings.paused} />}
-          />
-        )}
-      </div>
+    <main className="relative h-screen w-screen cursor-none overflow-hidden bg-black">
+      {slot && <Layer key={slot.item.id} slot={slot} isCurrent isLive={mode === 'live'} />}
+      {next && <Layer key={next.item.id} slot={next} isCurrent={false} isLive={false} />}
     </main>
   )
 }
 
-function WallVideo({ slot: { item, settings }, playing }: { slot: Slot; playing: boolean }) {
+/** One loaded item. Anything not live stays loaded but invisible and paused, so it can appear at once. */
+function Layer({ slot, isLive, isCurrent }: { slot: Slot; isLive: boolean; isCurrent: boolean }) {
+  // The app itself goes on the wall. Stay black until it has arrived and this window is hidden.
+  const isMoved = slot.item.kind === 'window' && slot.settings.place === 'move'
+  if (slot.error || isMoved) return null
+  return (
+    <div className={`absolute inset-0 ${isLive ? '' : 'invisible'}`}>
+      <Content slot={slot} report={report} video={<WallVideo slot={slot} isLive={isLive} isCurrent={isCurrent} />} />
+    </div>
+  )
+}
+
+function WallVideo({ slot: { item, settings }, isLive, isCurrent }: { slot: Slot; isLive: boolean; isCurrent: boolean }) {
+  const playing = isLive && !settings.paused
   const video = useRef<HTMLVideoElement>(null)
   const itemId = item.id
 
@@ -56,7 +60,11 @@ function WallVideo({ slot: { item, settings }, playing }: { slot: Slot; playing:
     video.current!.volume = settings.volume
   }, [settings.volume])
 
-  useEffect(() => window.wallOutput.onSeek((time) => (video.current!.currentTime = time)), [])
+  const seek = useEffectEvent((time: number) => {
+    // Also while paused by Black Screen or Hide, but never for an item still in PREVIEW.
+    if (isCurrent) video.current!.currentTime = time
+  })
+  useEffect(() => window.wallOutput.onSeek((time) => seek(time)), [])
 
   function reportTime() {
     const { currentTime, duration } = video.current!

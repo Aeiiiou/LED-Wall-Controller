@@ -14,13 +14,13 @@ export interface DisplayInfo {
   isPrimary: boolean
 }
 
-export type ContentKind = 'pattern' | 'image' | 'video' | 'pdf' | 'website'
+export type ContentKind = 'pattern' | 'image' | 'video' | 'pdf' | 'website' | 'window'
 
 export interface ContentItem {
   id: string
   kind: ContentKind
   title: string
-  /** Where a page loads it from. Empty for the test pattern. Never a file path. */
+  /** Where a page loads it from. Empty for the test pattern, a capture id for an app window. Never a file path. */
   url: string
 }
 
@@ -37,6 +37,17 @@ export interface Settings {
   page: number
   /** Website zoom, where 1 is 100% */
   zoom: number
+  /** Whether an app's window is shown as a live copy, or is itself moved to the wall. */
+  place: 'mirror' | 'move'
+}
+
+/** Another app's open window. */
+export interface WindowInfo {
+  hwnd: number
+  title: string
+  /** The app's name. Empty if Windows won't say. */
+  app: string
+  minimized: boolean
 }
 
 /** A queued item. Holds no file path, since pages never see those. */
@@ -46,7 +57,7 @@ export interface QueueEntry {
   title: string
   /** Kept from preparing it, and used each time it is loaded. */
   settings: Settings
-  /** The file was not there when last checked. */
+  /** The file was not there, or the app not open, when last checked. */
   missing: boolean
 }
 
@@ -78,6 +89,9 @@ export interface AppState {
   queue: QueueEntry[]
   /** The queue entry most recently shown. Show Next continues after it. */
   lastShownId: string | null
+  windows: WindowInfo[]
+  /** Set while apps' windows can't be listed or moved. */
+  windowsError: string | null
   /** Explains a change the user did not make, such as the wall being unplugged. */
   notice: string | null
 }
@@ -109,6 +123,7 @@ export interface ControlApi {
   /** Opens a file picker and adds the chosen files to the queue. */
   addFiles(): Promise<void>
   addSite(address: string): Promise<void>
+  addWindow(hwnd: number): Promise<void>
   removeEntry(entryId: string): Promise<void>
   moveEntry(entryId: string, toIndex: number): Promise<void>
   /** Loads a queued item into PREVIEW. */
@@ -138,6 +153,8 @@ export interface ControlApi {
 export interface OutputState {
   mode: OutputMode
   slot: Slot | null
+  /** What is in PREVIEW. Loaded out of sight, so SHOW doesn't have to wait for it. */
+  next: Slot | null
 }
 
 export interface OutputApi {

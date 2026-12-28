@@ -5,7 +5,7 @@ import { defaultSettings } from './state'
 import { parseSettings } from './validate'
 
 export interface SavedEntry extends QueueEntry {
-  /** File path or web address */
+  /** File path, web address, or a SavedWindow as JSON */
   source: string
 }
 
@@ -15,7 +15,7 @@ export interface SavedQueue {
 }
 
 const VERSION = 1
-const KINDS = ['image', 'video', 'pdf', 'website']
+const KINDS = ['image', 'video', 'pdf', 'website', 'window']
 
 /** Keeps the queue between launches. */
 export class QueueDb {

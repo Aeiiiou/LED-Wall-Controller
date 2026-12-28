@@ -58,6 +58,23 @@ export function SettingsBar({ slot, target, run }: Props) {
           </span>
         </div>
       )
+    case 'window':
+      return (
+        <div className={row}>
+          <label className="flex items-center gap-2 text-sm">
+            Show by
+            <select
+              value={settings.place}
+              onChange={(e) => change({ place: e.target.value as Settings['place'] })}
+              className={inputStyle}
+            >
+              <option value="mirror">Mirroring (app stays on the laptop)</option>
+              <option value="move">Moving the app to the wall</option>
+            </select>
+          </label>
+          {settings.place === 'mirror' && <FitPicker fit={settings.fit} onChange={(fit) => change({ fit })} />}
+        </div>
+      )
     case 'website':
       return (
         <div className={row}>

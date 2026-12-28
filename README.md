@@ -4,7 +4,7 @@ Windows desktop app that controls an HDMI-connected LED wall from a laptop. Buil
 
 ## Run it
 
-Needs Node.js 24.
+Needs Node.js 24 and the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`), which builds the part that controls other apps' windows.
 
 ```
 npm install
@@ -22,7 +22,16 @@ Other commands: `npm test`, `npm run typecheck`, `npm run build`, and `npm start
 3. Click **Show** to put PREVIEW on the wall, or **Show Next** for the item tagged NEXT. Either one replaces whatever was live, and the following item is loaded into PREVIEW if that is empty.
 4. **Black Screen** and **Hide** keep the content loaded, and **Restore** brings it back. Hide uncovers the Windows desktop. **Stop** unloads the content.
 
-The queue stores where files are, not copies. If one is moved or deleted, it is marked as missing.
+### Other apps
+
+Add any window from **Open apps**, then choose how to show it:
+
+- **Mirroring** puts a live copy on the wall while the app stays on the laptop. It keeps working if other windows cover the app, but freezes if the app is minimized.
+- **Moving** puts the app itself on the wall, maximized. It goes back to where it was on Hide, Stop, or when something else is shown, and also if WallControl closes or crashes.
+
+Apps running as administrator can only be mirrored.
+
+The queue stores where files are, not copies. If one is moved or deleted, it is marked as missing. Apps are remembered by program and window title, and must be open again to be shown.
 
 Video plays if Chromium supports the format. MP4 with H.264 is the safest choice.
 
@@ -33,6 +42,8 @@ Video plays if Chromium supports the format. MP4 with H.264 is the safest choice
   - `output.ts` and `sites.ts` make the output window and website views match the state.
   - `queue.ts` loads queued items, and `queue-db.ts` saves them with Node's built-in SQLite, in `wallcontrol.db` in the app's data folder.
   - `media.ts` serves the app's pages and the files you pick over a private `wallcontrol://` scheme.
+  - `window-helper.ts` runs the C# helper, and `window-mover.ts` moves windows to match the state.
+- `native/WallControl.Helper`: the C# program that lists, moves and returns other apps' windows.
 - `src/preload`: one typed bridge per window.
 - `src/renderer`: `control` and `output` are the two pages. `content` draws items the same way in both.
 - `src/shared`: types and IPC channel names.
