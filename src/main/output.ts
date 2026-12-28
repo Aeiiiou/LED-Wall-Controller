@@ -1,8 +1,11 @@
 import type { BrowserWindow } from 'electron'
 import { Channels } from '../shared/channels'
-import type { AppState, OutputState, Rect } from '../shared/types'
+import type { AppState, OutputState, Rect, Slot } from '../shared/types'
 import { initialState, isOnWall } from './state'
 import { createOutputWindow } from './windows'
+
+/** The wall page has no use for the presenter's notes, so it never gets them. */
+const forWall = (slot: Slot | null): Slot | null => slot && { ...slot, slides: null }
 
 const sameRect = (a: Rect, b: Rect): boolean =>
   a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height
@@ -28,7 +31,7 @@ export class OutputController {
   }
 
   get outputState(): OutputState {
-    return { mode: this.state.mode, slot: this.state.live, next: this.state.preview }
+    return { mode: this.state.mode, slot: forWall(this.state.live), next: forWall(this.state.preview) }
   }
 
   sync(state: AppState): void {

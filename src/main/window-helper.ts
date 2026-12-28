@@ -1,28 +1,48 @@
 import { type ChildProcessWithoutNullStreams, spawn } from 'node:child_process'
 import { join } from 'node:path'
 import { createInterface } from 'node:readline'
-import type { Rect } from '../shared/types'
+import type { Rect, SlideAction } from '../shared/types'
 import type { OpenWindow } from './window-match'
 
 const REPLY_TIMEOUT_MS = 5000
+/** Starting PowerPoint and opening a large deck can be slow. */
+const OPEN_TIMEOUT_MS = 60_000
 const RESTART_DELAY_MS = 2000
 const MAX_RESTARTS = 5
 
 interface Reply {
   error: string | null
   closed?: boolean
+  hwnd?: number
 }
 
-type Message = { windows: OpenWindow[] } | ({ id: number } & Reply)
+/** What the helper says about a slide show whenever it changes. */
+export interface SlideStatus {
+  show: string
+  closed: boolean
+  slide: number
+  count: number
+  notes: string
+  /** Path of a picture of the next slide */
+  nextImage: string | null
+}
+
+export interface Size {
+  width: number
+  height: number
+}
+
+type Message = { windows: OpenWindow[] } | { slides: SlideStatus } | ({ id: number } & Reply)
 
 interface Events {
   windows(windows: OpenWindow[]): void
+  slides(status: SlideStatus): void
   /** The helper stopped. Windows it had moved may still be on the wall. */
   down(): void
 }
 
 /**
- * Runs the C# program that finds and moves other apps' windows.
+ * Runs the C# program that finds and moves other apps' windows, and controls PowerPoint.
  *
  * Start it before the app is ready. Windows lets a new process inherit handles that are
  * open for another one being launched, and a helper started alongside a page's process
@@ -95,7 +115,24 @@ export class WindowHelper {
     return (await this.call({ cmd: 'check', hwnd })).closed === true
   }
 
-  private call(request: { cmd: string; hwnd: number }): Promise<Reply> {
+  /** Starts a slide show out of sight, paused, and returns its window. */
+  async openShow(show: string, path: string, size: Size): Promise<number> {
+    return (await this.call({ cmd: 'show-open', show, path, ...size }, OPEN_TIMEOUT_MS)).hwnd ?? 0
+  }
+
+  async resizeShow(show: string, size: Size): Promise<void> {
+    await this.call({ cmd: 'show-resize', show, ...size })
+  }
+
+  async controlShow(show: string, action: SlideAction | 'run' | 'pause'): Promise<void> {
+    await this.call({ cmd: 'show-control', show, action })
+  }
+
+  async closeShow(show: string): Promise<void> {
+    await this.call({ cmd: 'show-close', show })
+  }
+
+  private call(request: { cmd: string; [field: string]: unknown }, timeout = REPLY_TIMEOUT_MS): Promise<Reply> {
     return new Promise((resolve, reject) => {
       if (!this.child) {
         reject(new Error('Window control is not running.'))
@@ -108,7 +145,7 @@ export class WindowHelper {
         if (reply.error) reject(new Error(reply.error))
         else resolve(reply)
       }
-      const timer = setTimeout(() => settle({ error: 'This app is not responding.' }), REPLY_TIMEOUT_MS)
+      const timer = setTimeout(() => settle({ error: 'This app is not responding.' }), timeout)
       this.waiting.set(id, settle)
       this.child.stdin.write(`${JSON.stringify({ id, ...request })}\n`)
     })
@@ -125,6 +162,7 @@ export class WindowHelper {
     if ('windows' in message) {
       this.latest = message.windows
       this.events?.windows(message.windows)
-    } else this.waiting.get(message.id)?.(message)
+    } else if ('slides' in message) this.events?.slides(message.slides)
+    else this.waiting.get(message.id)?.(message)
   }
 }

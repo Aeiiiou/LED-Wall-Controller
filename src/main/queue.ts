@@ -64,9 +64,7 @@ export class Queue {
     this.store.update((s) => {
       const isStale = (e: QueueEntry): boolean => e.kind === 'window' && e.missing === this.isAvailable(e, this.sources.get(e.id)!)
       return {
-        ...s,
-        windows: windows.map(({ hwnd, title, app, minimized }) => ({ hwnd, title, app, minimized })),
-        windowsError: null,
+        ...transitions.setWindows(s, windows.map(({ exe: _, ...window }) => window)),
         queue: s.queue.some(isStale) ? s.queue.map((e) => (isStale(e) ? { ...e, missing: !e.missing } : e)) : s.queue
       }
     })
@@ -145,7 +143,7 @@ export class Queue {
     if (missing !== entry.missing) this.store.update((s) => transitions.changeEntry(s, entryId, { missing }))
     if (entry.kind === 'window') {
       const found = this.findWindow(entry, source)
-      if (!found) throw new Error(`“${entry.title}” isn’t open. Open the app again, or remove it from the queue.`)
+      if (!found) throw new Error(`“${entry.title}” can’t be found. Open it again, or add it again from Open apps.`)
       this.hwnds.set(entryId, found.hwnd)
       if (found.minimized) this.reveal(found.hwnd)
       return { id: randomUUID(), kind: 'window', title: found.title, url: captureId(found.hwnd) }

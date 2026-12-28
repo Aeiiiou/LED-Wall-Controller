@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import type { Fit, PlaybackTime, Settings, SiteAction, Slot, Target } from '../../shared/types'
+import type { Fit, PlaybackTime, Settings, SiteAction, SlideAction, Slot, Target } from '../../shared/types'
 import { Button, inputStyle } from './ui'
 
 interface Props {
@@ -10,10 +10,11 @@ interface Props {
 
 /** The controls that apply to whatever kind of content is loaded. */
 export function SettingsBar({ slot, target, run }: Props) {
-  const { item, settings, pageCount } = slot
+  const { item, settings, pageCount, slides, page } = slot
   const api = window.wallControl
   const change = (patch: Partial<Settings>): void => run(() => api.setSettings(target, patch))
   const act = (action: SiteAction): void => run(() => api.siteAction(target, action))
+  const turn = (action: SlideAction): void => run(() => api.slideAction(target, action))
   const row = 'flex flex-wrap items-center gap-2'
 
   switch (item.kind) {
@@ -58,6 +59,28 @@ export function SettingsBar({ slot, target, run }: Props) {
           </span>
         </div>
       )
+    case 'slides':
+      if (!slides) return null
+      return (
+        <div className="space-y-3">
+          <div className={row}>
+            <Button onClick={() => turn('previous')}>Previous</Button>
+            <Button variant="primary" onClick={() => turn('next')}>Next</Button>
+            <Button disabled={slides.slide === 1} onClick={() => turn('first')}>First slide</Button>
+            <span className="text-sm text-neutral-300 tabular-nums">Slide {slides.slide} of {slides.count}</span>
+          </div>
+          <div className="flex gap-3 text-sm">
+            <div className="w-2/5 shrink-0 space-y-1">
+              <h3 className="text-neutral-400">Next slide</h3>
+              {slides.nextImage ? <img src={slides.nextImage} alt="Next slide" className="w-full rounded border border-neutral-700" /> : <p>This is the last slide.</p>}
+            </div>
+            <div className="min-w-0 flex-1 space-y-1">
+              <h3 className="text-neutral-400">Notes, only on this screen</h3>
+              <p className="max-h-40 overflow-y-auto text-base whitespace-pre-wrap">{slides.notes || 'No notes for this slide.'}</p>
+            </div>
+          </div>
+        </div>
+      )
     case 'window':
       return (
         <div className={row}>
@@ -73,6 +96,9 @@ export function SettingsBar({ slot, target, run }: Props) {
             </select>
           </label>
           {settings.place === 'mirror' && <FitPicker fit={settings.fit} onChange={(fit) => change({ fit })} />}
+          {settings.place === 'mirror' && page && (
+            <Button pressed={settings.pageOnly} onClick={() => change({ pageOnly: !settings.pageOnly })}>Hide tabs and address bar</Button>
+          )}
         </div>
       )
     case 'website':

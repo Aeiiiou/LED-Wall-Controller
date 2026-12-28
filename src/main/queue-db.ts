@@ -15,7 +15,7 @@ export interface SavedQueue {
 }
 
 const VERSION = 1
-const KINDS = ['image', 'video', 'pdf', 'website', 'window']
+const KINDS = ['image', 'video', 'pdf', 'slides', 'website', 'window']
 
 /** Keeps the queue between launches. */
 export class QueueDb {

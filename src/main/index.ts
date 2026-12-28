@@ -1,16 +1,17 @@
 import { join } from 'node:path'
 import { app, type BrowserWindow, screen, session } from 'electron'
 import { Channels } from '../shared/channels'
-import { APP_CLOSED, hwndOf } from '../shared/windows'
+import { APP_CLOSED, captureId, hwndOf } from '../shared/windows'
 import { readDisplays, watchDisplays } from './displays'
 import { registerIpc } from './ipc'
-import { handleScheme, registerScheme, retainFiles } from './media'
+import { addPicture, filePath, handleScheme, registerScheme, retainFiles } from './media'
 import { OutputController } from './output'
 import { Queue } from './queue'
 import { openSavedQueue } from './queue-db'
 import { SiteViews } from './sites'
+import { SlideDecks } from './slides'
 import { startSnapshots } from './snapshots'
-import { applyDisplays, applyReport, clearError, outputLost, setTitle } from './state'
+import { applyDisplays, applyReport, clearError, deckOpened, outputLost, setSlides, setTitle } from './state'
 import { Store } from './store'
 import { WindowHelper } from './window-helper'
 import { WindowMover } from './window-mover'
@@ -29,6 +30,14 @@ function start(): void {
   )
   const mover = new WindowMover(helper, (bounds) => screen.dipToScreenRect(null, bounds), {
     settled: () => output.refresh(),
+    failed: (itemId, error) => store.update((s) => applyReport(s, { itemId, error }))
+  })
+  const decks = new SlideDecks(helper, filePath, (bounds) => screen.dipToScreenRect(null, bounds), {
+    opened: (itemId, hwnd) => store.update((s) => deckOpened(s, itemId, captureId(hwnd))),
+    changed: (itemId, { slide, count, notes, nextImage }) => {
+      const picture = nextImage && addPicture(itemId, nextImage)
+      store.update((s) => setSlides(s, itemId, { slide, count, notes, nextImage: picture }))
+    },
     failed: (itemId, error) => store.update((s) => applyReport(s, { itemId, error }))
   })
   // The app's own pages may capture windows. Nothing else is allowed, including cameras and microphones.
@@ -59,7 +68,7 @@ function start(): void {
     db?.close()
   })
 
-  registerIpc({ store, queue, output, sites, control: () => control })
+  registerIpc({ store, queue, output, sites, decks, control: () => control })
 
   control = createControlWindow()
   control.on('closed', () => {
@@ -70,6 +79,7 @@ function start(): void {
   store.subscribe((state) => {
     sites.release(state)
     mover.sync(state)
+    decks.sync(state)
     output.sync(state)
     sites.attach(state)
     retainFiles(new Set([state.preview, state.live].flatMap((slot) => (slot ? [slot.item.id] : []))))
@@ -81,7 +91,7 @@ function start(): void {
     windows: (windows) => {
       queue.setWindows(windows)
       for (const slot of [store.state.preview, store.state.live]) {
-        const hwnd = slot && !slot.error ? hwndOf(slot.item.url) : null
+        const hwnd = slot?.item.kind === 'window' && !slot.error ? hwndOf(slot.item.url) : null
         if (!slot || hwnd === null || windows.some((w) => w.hwnd === hwnd)) continue
         helper.isClosed(hwnd).then(
           (closed) => closed && store.update((s) => applyReport(s, { itemId: slot.item.id, error: APP_CLOSED })),
@@ -89,8 +99,10 @@ function start(): void {
         )
       }
     },
+    slides: (status) => decks.receive(status),
     down: () => {
       mover.reset()
+      decks.reset()
       store.update((s) => ({ ...s, windows: [], windowsError: 'Other apps can’t be listed or moved right now.' }))
     }
   })

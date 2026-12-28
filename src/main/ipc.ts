@@ -1,11 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { type BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { Channels } from '../shared/channels'
-import { mediaExtensions } from './media'
+import { fileExtensions } from './media'
 import type { OutputController } from './output'
 import type { Queue } from './queue'
 import type { SiteViews } from './sites'
 import * as transitions from './state'
+import type { SlideDecks } from './slides'
 import type { Store } from './store'
 import * as validate from './validate'
 
@@ -16,6 +17,7 @@ interface Deps {
   queue: Queue
   output: OutputController
   sites: SiteViews
+  decks: SlideDecks
   control: GetWindow
 }
 
@@ -27,7 +29,7 @@ function assertSender(event: IpcMainInvokeEvent, getWindow: GetWindow): void {
   }
 }
 
-export function registerIpc({ store, queue, output, sites, control }: Deps): void {
+export function registerIpc({ store, queue, output, sites, decks, control }: Deps): void {
   const handleFrom =
     (from: GetWindow) =>
     (channel: string, run: (...args: unknown[]) => unknown): void => {
@@ -49,9 +51,9 @@ export function registerIpc({ store, queue, output, sites, control }: Deps): voi
     const parent = control()
     if (!parent) return
     const { filePaths } = await dialog.showOpenDialog(parent, {
-      title: 'Choose videos, images or PDFs',
+      title: 'Choose files to show',
       properties: ['openFile', 'multiSelections'],
-      filters: [{ name: 'Videos, images and PDFs', extensions: mediaExtensions }]
+      filters: [{ name: 'Videos, images, PDFs and PowerPoint', extensions: fileExtensions }]
     })
     queue.addFiles(filePaths)
   })
@@ -89,6 +91,10 @@ export function registerIpc({ store, queue, output, sites, control }: Deps): voi
   fromControl(Channels.siteAction, (target, action) => {
     const slot = store.state[validate.parseTarget(target)]
     if (slot) sites.act(slot.item.id, validate.parseSiteAction(action))
+  })
+  fromControl(Channels.slideAction, async (target, action) => {
+    const slot = store.state[validate.parseTarget(target)]
+    if (slot) await decks.act(slot.item.id, validate.parseSlideAction(action))
   })
   fromControl(Channels.setSiteBounds, (bounds) => {
     const rect = validate.parseRect(bounds)

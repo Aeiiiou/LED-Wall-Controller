@@ -5,7 +5,7 @@ import { WindowMover } from '../src/main/window-mover'
 import type { AppState, DisplayInfo } from '../src/shared/types'
 import { captureId, hwndOf } from '../src/shared/windows'
 
-const win = (hwnd: number, exe: string, title: string): OpenWindow => ({ hwnd, exe, title, app: '', minimized: false })
+const win = (hwnd: number, exe: string, title: string): OpenWindow => ({ hwnd, exe, title, app: '', minimized: false, covered: false, page: null })
 
 describe('findWindow', () => {
   const word = 'C:\\Office\\WORD.EXE'
@@ -19,6 +19,12 @@ describe('findWindow', () => {
   it('accepts a changed title only when the app has one window', () => {
     expect(findWindow(open, { exe: 'C:\\calc.exe', title: 'Old' })?.hwnd).toBe(3)
     expect(findWindow(open, { exe: word, title: 'Old' })).toBeNull()
+  })
+
+  it('never guesses between windows with the same title, such as Canva’s audience and presenter views', () => {
+    const same = [win(1, word, 'Deck'), win(2, word, 'Deck')]
+    expect(findWindow(same, { exe: word, title: 'Deck' })).toBeNull()
+    expect(findWindow(same, { exe: word, title: 'Deck' }, 2)?.hwnd).toBe(2)
   })
 
   it('never guesses between Store apps, reused handles or unknown programs', () => {

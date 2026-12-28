@@ -13,7 +13,7 @@ interface Props {
 }
 
 /** Used for both PREVIEW and the wall, so what the operator prepares is what appears. */
-export function Content({ slot: { item, settings }, report, video }: Props) {
+export function Content({ slot: { item, settings, page }, report, video }: Props) {
   const itemId = item.id
   switch (item.kind) {
     case 'pattern':
@@ -44,10 +44,21 @@ export function Content({ slot: { item, settings }, report, video }: Props) {
         <WindowCapture
           sourceId={item.url}
           fit={settings.fit}
+          crop={settings.pageOnly ? page : null}
           onClosed={() => report({ itemId, error: APP_CLOSED })}
           onFailed={() => report({ itemId, error: 'This app’s window could not be mirrored. Try adding it again.' })}
         />
       )
+    case 'slides':
+      // Empty until PowerPoint has the deck open.
+      return item.url ? (
+        <WindowCapture
+          sourceId={item.url}
+          fit="contain"
+          onClosed={() => report({ itemId, error: 'PowerPoint closed this presentation. Click it in the queue to open it again.' })}
+          onFailed={() => report({ itemId, error: 'The slides could not be captured from PowerPoint.' })}
+        />
+      ) : null
     case 'website':
       // The main process places the website's own view here.
       return null

@@ -33,6 +33,8 @@ export function createControlWindow(): BrowserWindow {
     minHeight: 600,
     show: false,
     backgroundColor: '#0a0a0a',
+    // Too slight to see. Browsers stop drawing behind a solid window, which would freeze a mirrored one.
+    opacity: 0.999,
     autoHideMenuBar: true,
     webPreferences: webPreferences('control')
   })

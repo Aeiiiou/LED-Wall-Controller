@@ -29,6 +29,7 @@ const api: ControlApi = {
   setSettings: (target, patch) => invoke(Channels.setSettings, target, patch),
   seek: (time) => invoke(Channels.seek, time),
   siteAction: (target, action) => invoke(Channels.siteAction, target, action),
+  slideAction: (target, action) => invoke(Channels.slideAction, target, action),
   setSiteBounds: (bounds) => invoke(Channels.setSiteBounds, bounds),
   report: (report) => invoke(Channels.controlReport, report),
 

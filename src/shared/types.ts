@@ -14,13 +14,16 @@ export interface DisplayInfo {
   isPrimary: boolean
 }
 
-export type ContentKind = 'pattern' | 'image' | 'video' | 'pdf' | 'website' | 'window'
+export type ContentKind = 'pattern' | 'image' | 'video' | 'pdf' | 'slides' | 'website' | 'window'
 
 export interface ContentItem {
   id: string
   kind: ContentKind
   title: string
-  /** Where a page loads it from. Empty for the test pattern, a capture id for an app window. Never a file path. */
+  /**
+   * Where a page loads it from. A capture id for an app window or slide show. Empty for the
+   * test pattern, and while PowerPoint is still opening a deck. Never a file path.
+   */
   url: string
 }
 
@@ -39,6 +42,8 @@ export interface Settings {
   zoom: number
   /** Whether an app's window is shown as a live copy, or is itself moved to the wall. */
   place: 'mirror' | 'move'
+  /** Whether a mirrored browser is cropped to its page, without tabs and address bar. */
+  pageOnly: boolean
 }
 
 /** Another app's open window. */
@@ -48,6 +53,19 @@ export interface WindowInfo {
   /** The app's name. Empty if Windows won't say. */
   app: string
   minimized: boolean
+  /** A browser, or similar app, that others fully cover. It stops drawing until part of it shows. */
+  covered: boolean
+  /** Where a browser's page is within its window, as fractions of the window's size. */
+  page: Rect | null
+}
+
+/** Where a PowerPoint show is. For the operator only, never sent to the wall. */
+export interface SlidesInfo {
+  slide: number
+  count: number
+  notes: string
+  /** A picture of the next slide, or null on the last one. */
+  nextImage: string | null
 }
 
 /** A queued item. Holds no file path, since pages never see those. */
@@ -68,6 +86,10 @@ export interface Slot {
   settings: Settings
   /** Known once a PDF has loaded. */
   pageCount: number | null
+  /** The part of a mirrored browser window that holds the page. */
+  page: Rect | null
+  /** Known once PowerPoint has opened the deck. */
+  slides: SlidesInfo | null
   error: string | null
 }
 
@@ -98,6 +120,8 @@ export interface AppState {
 
 export type Target = 'preview' | 'live'
 export type SiteAction = 'reload' | 'back' | 'scroll-up' | 'scroll-down'
+
+export type SlideAction = 'next' | 'previous' | 'first'
 
 export interface PlaybackTime {
   itemId: string
@@ -141,6 +165,7 @@ export interface ControlApi {
   setSettings(target: Target, patch: Partial<Settings>): Promise<void>
   seek(time: number): Promise<void>
   siteAction(target: Target, action: SiteAction): Promise<void>
+  slideAction(target: Target, action: SlideAction): Promise<void>
   /** Where the previewed website should appear in the control window, or null for nowhere. */
   setSiteBounds(bounds: Rect | null): Promise<void>
   report(report: ItemReport): Promise<void>

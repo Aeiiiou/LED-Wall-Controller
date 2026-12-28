@@ -19,6 +19,7 @@ export const Channels = {
   setSettings: 'control:set-settings',
   seek: 'control:seek',
   siteAction: 'control:site-action',
+  slideAction: 'control:slide-action',
   setSiteBounds: 'control:set-site-bounds',
   controlReport: 'control:report',
   // Main to control window

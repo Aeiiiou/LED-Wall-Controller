@@ -1,7 +1,7 @@
 import { type ReactNode, useEffect, useState } from 'react'
 import { nextEntry } from '../../shared/queue'
 import type { AppState, DisplayInfo, OutputMode, Slot } from '../../shared/types'
-import { APP_CLOSED, hwndOf } from '../../shared/windows'
+import { APP_CLOSED, hwndOf, isOpening } from '../../shared/windows'
 import { WindowCapture } from '../content/WindowCapture'
 import { OpenApps } from './OpenApps'
 import { PreviewContent } from './PreviewPane'
@@ -52,7 +52,7 @@ export function ControlPanel() {
   const ratio = wall ? wall.width / wall.height : 16 / 9
   const message = error ?? notice
   const next = nextEntry(state)
-  const nextFailed = preview !== null && preview.entryId === next?.id && preview.error !== null
+  const notReady = preview !== null && (preview.error !== null || isOpening(preview))
 
   return (
     <main className="mx-auto max-w-[120rem] space-y-5 p-6">
@@ -63,8 +63,8 @@ export function ControlPanel() {
 
       {/* Kept above everything that changes height, so these buttons never move under the pointer. */}
       <section aria-label="Output controls" className="flex flex-wrap gap-3">
-        <Button size="large" variant="show" disabled={!preview || !!preview.error || !hasWall} onClick={() => run(api.show)}>Show</Button>
-        <Button size="large" variant="show" disabled={!next || !hasWall || nextFailed} onClick={() => run(api.showNext)}>Show Next</Button>
+        <Button size="large" variant="show" disabled={!preview || notReady || !hasWall} onClick={() => run(api.show)}>Show</Button>
+        <Button size="large" variant="show" disabled={!next || !hasWall || (notReady && preview.entryId === next.id)} onClick={() => run(api.showNext)}>Show Next</Button>
         <Button size="large" disabled={!onWall} onClick={() => run(api.hide)}>Hide</Button>
         <Button size="large" disabled={!hasWall || mode === 'black'} onClick={() => run(api.black)}>Black Screen</Button>
         <Button
@@ -193,8 +193,15 @@ function Empty({ children }: { children: ReactNode }) {
 
 function FrozenNote({ slot, state }: { slot: Slot; state: AppState }) {
   const hwnd = hwndOf(slot.item.url)
-  if (!state.windows.some((w) => w.hwnd === hwnd && w.minimized)) return null
-  return <p className="text-sm text-amber-300">This app is minimized, so its picture is frozen. Open it from the taskbar.</p>
+  const found = slot.item.kind === 'window' ? state.windows.find((w) => w.hwnd === hwnd) : undefined
+  if (!found?.minimized && !found?.covered) return null
+  return (
+    <p className="text-sm text-amber-300">
+      {found.minimized
+        ? 'This app is minimized, so its picture is frozen. Open it from the taskbar.'
+        : 'Another window completely covers this one, so its picture is frozen. Move that window until part of this one shows.'}
+    </p>
+  )
 }
 
 /** A real picture of the wall, refreshed about once a second. */

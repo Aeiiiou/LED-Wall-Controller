@@ -1,4 +1,4 @@
-import type { ItemReport, PlaybackTime, Rect, Settings, SiteAction, Target } from '../shared/types'
+import type { ItemReport, PlaybackTime, Rect, Settings, SiteAction, SlideAction, Target } from '../shared/types'
 
 /** Checks for everything that arrives over IPC or is typed by the user. */
 
@@ -27,6 +27,10 @@ export function parseSiteAction(v: unknown): SiteAction {
   return v === 'reload' || v === 'back' || v === 'scroll-up' || v === 'scroll-down' ? v : invalid('website action')
 }
 
+export function parseSlideAction(v: unknown): SlideAction {
+  return v === 'next' || v === 'previous' || v === 'first' ? v : invalid('slide action')
+}
+
 const settingChecks: Record<keyof Settings, (v: unknown) => boolean> = {
   paused: isBoolean,
   loop: isBoolean,
@@ -34,7 +38,8 @@ const settingChecks: Record<keyof Settings, (v: unknown) => boolean> = {
   fit: (v) => v === 'contain' || v === 'cover' || v === 'fill',
   page: isNumber,
   zoom: isNumber,
-  place: (v) => v === 'mirror' || v === 'move'
+  place: (v) => v === 'mirror' || v === 'move',
+  pageOnly: isBoolean
 }
 
 export function parseSettings(v: unknown): Partial<Settings> {

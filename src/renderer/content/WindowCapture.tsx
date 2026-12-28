@@ -1,9 +1,11 @@
 import { useEffect, useEffectEvent, useRef } from 'react'
-import type { Fit } from '../../shared/types'
+import type { Fit, Rect } from '../../shared/types'
 
 interface Props {
   sourceId: string
   fit: Fit
+  /** Shows only this part, given as fractions of the window's size. */
+  crop?: Rect | null
   onClosed: () => void
   onFailed?: () => void
 }
@@ -23,8 +25,12 @@ const constraints = (sourceId: string) =>
     }
   }) as MediaStreamConstraints
 
+const percent = (fraction: number): string => `${Math.max(0, fraction * 100)}%`
+const viewBox = ({ x, y, width, height }: Rect): string =>
+  `inset(${percent(y)} ${percent(1 - x - width)} ${percent(1 - y - height)} ${percent(x)})`
+
 /** A live picture of another app's window. */
-export function WindowCapture({ sourceId, fit, onClosed, onFailed }: Props) {
+export function WindowCapture({ sourceId, fit, crop, onClosed, onFailed }: Props) {
   const video = useRef<HTMLVideoElement>(null)
   const closed = useEffectEvent(onClosed)
   const failed = useEffectEvent((error: unknown) => {
@@ -53,5 +59,6 @@ export function WindowCapture({ sourceId, fit, onClosed, onFailed }: Props) {
     }
   }, [sourceId])
 
-  return <video ref={video} autoPlay muted className="h-full w-full" style={{ objectFit: fit }} />
+  const style = { objectFit: fit, objectViewBox: crop ? viewBox(crop) : 'none' }
+  return <video ref={video} autoPlay muted className="h-full w-full" style={style} />
 }

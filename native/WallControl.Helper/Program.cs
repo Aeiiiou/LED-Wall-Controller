@@ -5,19 +5,23 @@ using System.Text.Json.Serialization;
 
 namespace WallControl.Helper;
 
-internal sealed record Request(int Id, string Cmd, long Hwnd, int X, int Y, int Width, int Height);
-internal sealed record Reply(int Id, string? Error, bool Closed = false);
+internal sealed record Request(
+    int Id, string Cmd, long Hwnd, int X, int Y, int Width, int Height, string Show = "", string Path = "", string Action = "");
+internal sealed record Reply(int Id, string? Error, bool Closed = false, long Hwnd = 0);
 internal sealed record WindowsEvent(List<WindowInfo> Windows);
+internal sealed record SlidesEvent(SlideStatus Slides);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
 [JsonSerializable(typeof(Request))]
 [JsonSerializable(typeof(Reply))]
 [JsonSerializable(typeof(WindowsEvent))]
+[JsonSerializable(typeof(SlidesEvent))]
 internal sealed partial class Json : JsonSerializerContext;
 
 /// <summary>
 /// Reads one JSON request per line on stdin. Writes one JSON object per line on stdout:
-/// a reply to each request, and the window list whenever it changes.
+/// a reply to each request, the window list whenever it changes, and the status of each
+/// slide show whenever that changes.
 /// The only argument is the process id of the app, whose own windows are left out.
 /// </summary>
 internal static class Program
@@ -37,11 +41,12 @@ internal static class Program
         output = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
         using var stopping = new CancellationTokenSource();
-        var watching = WatchWindows(new WindowList(appProcessId), stopping.Token);
+        using var shows = new SlideShows(status => Write(JsonSerializer.Serialize(new SlidesEvent(status), Context.SlidesEvent)));
+        var watching = WatchWindows(new WindowList(appProcessId, shows.Owns), stopping.Token);
         var mover = new WindowMover();
         try
         {
-            while (await input.ReadLineAsync() is { } line) Handle(line, mover);
+            while (await input.ReadLineAsync() is { } line) Handle(line, mover, shows);
         }
         catch (IOException) { }
         finally
@@ -54,12 +59,19 @@ internal static class Program
         return 0;
     }
 
-    private static void Handle(string line, WindowMover mover)
+    private static void Handle(string line, WindowMover mover, SlideShows shows)
     {
         Request? request;
         try { request = JsonSerializer.Deserialize(line, Context.Request); }
         catch (JsonException) { return; }
         if (request is null) return;
+
+        if (request.Cmd.StartsWith("show-", StringComparison.Ordinal))
+        {
+            // PowerPoint can take seconds, so these are answered later, from its own thread.
+            shows.Post(request, (error, hwnd) => Write(JsonSerializer.Serialize(new Reply(request.Id, error, false, hwnd), Context.Reply)));
+            return;
+        }
 
         string? error = null;
         var closed = false;

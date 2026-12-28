@@ -4,7 +4,7 @@ Windows desktop app that controls an HDMI-connected LED wall from a laptop. Buil
 
 ## Run it
 
-Needs Node.js 24 and the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`), which builds the part that controls other apps' windows.
+Needs Node.js 24 and the .NET 10 SDK (`winget install Microsoft.DotNet.SDK.10`), which builds the part that controls PowerPoint and other apps' windows. PowerPoint decks need the PowerPoint desktop app.
 
 ```
 npm install
@@ -17,16 +17,35 @@ Other commands: `npm test`, `npm run typecheck`, `npm run build`, and `npm start
 
 ## Use it
 
-1. Add files (videos, images, PDFs) or websites. They join the **queue**, which is saved between launches.
+1. Add files (videos, images, PDFs, PowerPoint decks) or websites. They join the **queue**, which is saved between launches.
 2. Click a queued item to prepare it in **PREVIEW**, which only you see. Its fit, volume, loop, page and zoom are remembered.
 3. Click **Show** to put PREVIEW on the wall, or **Show Next** for the item tagged NEXT. Either one replaces whatever was live, and the following item is loaded into PREVIEW if that is empty.
 4. **Black Screen** and **Hide** keep the content loaded, and **Restore** brings it back. Hide uncovers the Windows desktop. **Stop** unloads the content.
+
+### PowerPoint
+
+Add a `.pptx`, `.ppsx` or `.ppt` file like any other. WallControl opens a copy in PowerPoint, out of sight, and puts only the slides on the wall. The slide buttons, your notes and a picture of the next slide stay on the laptop.
+
+- Animations and transitions play as in PowerPoint. Slides that advance by themselves wait until they are live.
+- The show stops on the last slide instead of ending on a black screen.
+- Changes you make to the file appear the next time you prepare it.
+- Macros don't run, and password-protected files can't be opened.
+- Sound in slides plays through the laptop's default sound output, also while the deck is in PREVIEW.
+
+### Canva
+
+1. In your browser, open the design and choose **Present**, then **Presenter view**. Canva opens a second window.
+2. Move the windows so that part of the audience window always shows. Browsers stop drawing a window that others completely cover, and WallControl warns you if that happens. WallControl itself may cover it.
+3. In **Open apps**, add the audience window. Both windows can have the same name, so check PREVIEW before you click Show.
+4. Control the slides from Canva's presenter window.
+
+Tabs and the address bar are cropped off. This works for any page in Chrome or Edge.
 
 ### Other apps
 
 Add any window from **Open apps**, then choose how to show it:
 
-- **Mirroring** puts a live copy on the wall while the app stays on the laptop. It keeps working if other windows cover the app, but freezes if the app is minimized.
+- **Mirroring** puts a live copy on the wall while the app stays on the laptop. It freezes if the app is minimized. Browsers and similar apps also freeze while another window completely covers them.
 - **Moving** puts the app itself on the wall, maximized. It goes back to where it was on Hide, Stop, or when something else is shown, and also if WallControl closes or crashes.
 
 Apps running as administrator can only be mirrored.
@@ -42,8 +61,8 @@ Video plays if Chromium supports the format. MP4 with H.264 is the safest choice
   - `output.ts` and `sites.ts` make the output window and website views match the state.
   - `queue.ts` loads queued items, and `queue-db.ts` saves them with Node's built-in SQLite, in `wallcontrol.db` in the app's data folder.
   - `media.ts` serves the app's pages and the files you pick over a private `wallcontrol://` scheme.
-  - `window-helper.ts` runs the C# helper, and `window-mover.ts` moves windows to match the state.
-- `native/WallControl.Helper`: the C# program that lists, moves and returns other apps' windows.
+  - `window-helper.ts` runs the C# helper. `window-mover.ts` moves windows, and `slides.ts` opens and closes PowerPoint decks, to match the state.
+- `native/WallControl.Helper`: the C# program that lists, moves and returns other apps' windows, and runs PowerPoint shows (`SlideShows.cs`).
 - `src/preload`: one typed bridge per window.
 - `src/renderer`: `control` and `output` are the two pages. `content` draws items the same way in both.
 - `src/shared`: types and IPC channel names.

@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef } from 'react'
 import type { ItemReport, Slot } from '../../shared/types'
+import { isOpening } from '../../shared/windows'
 import { Content, VIDEO_ERROR } from '../content/Content'
 
 const report = (value: ItemReport): void => void window.wallControl.report(value).catch(console.error)
@@ -7,6 +8,7 @@ const report = (value: ItemReport): void => void window.wallControl.report(value
 export function PreviewContent({ slot }: { slot: Slot }) {
   const { item, settings } = slot
   if (item.kind === 'website') return <SiteArea />
+  if (isOpening(slot)) return <p className="flex h-full items-center justify-center p-6 text-neutral-400">Opening in PowerPoint…</p>
   return (
     <Content
       key={item.id}

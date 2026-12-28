@@ -2,7 +2,7 @@ import { useState } from 'react'
 import type { AppState, QueueEntry } from '../../shared/types'
 import { Button } from './ui'
 
-const KIND: Record<QueueEntry['kind'], string> = { image: 'Image', video: 'Video', pdf: 'PDF', website: 'Website', window: 'App' }
+const KIND: Record<QueueEntry['kind'], string> = { image: 'Image', video: 'Video', pdf: 'PDF', slides: 'PowerPoint', website: 'Website', window: 'App' }
 
 interface Props {
   state: AppState

@@ -13,9 +13,9 @@ import { parseRange } from './range'
 const SCHEME = 'wallcontrol'
 export const APP_ORIGIN = `${SCHEME}://app`
 
-type FileKind = 'image' | 'video' | 'pdf'
+type MediaKind = 'image' | 'video' | 'pdf'
 
-const MEDIA: Record<string, { kind: FileKind; mime: string }> = {
+const MEDIA: Record<string, { kind: MediaKind; mime: string }> = {
   '.png': { kind: 'image', mime: 'image/png' },
   '.jpg': { kind: 'image', mime: 'image/jpeg' },
   '.jpeg': { kind: 'image', mime: 'image/jpeg' },
@@ -32,7 +32,10 @@ const MEDIA: Record<string, { kind: FileKind; mime: string }> = {
   '.pdf': { kind: 'pdf', mime: 'application/pdf' }
 }
 
-export const mediaExtensions = Object.keys(MEDIA).map((ext) => ext.slice(1))
+/** Opened by PowerPoint, so pages never load these files. */
+const SLIDES = ['.pptx', '.pptm', '.ppt', '.ppsx', '.ppsm', '.pps']
+
+export const fileExtensions = [...Object.keys(MEDIA), ...SLIDES].map((ext) => ext.slice(1))
 
 const APP_MIME: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -44,8 +47,10 @@ const APP_MIME: Record<string, string> = {
 
 const files = new Map<string, string>()
 
-export function fileKind(path: string): FileKind {
-  const type = MEDIA[extname(path).toLowerCase()]
+export function fileKind(path: string): MediaKind | 'slides' {
+  const ext = extname(path).toLowerCase()
+  if (SLIDES.includes(ext)) return 'slides'
+  const type = MEDIA[ext]
   if (!type) throw new Error(`“${basename(path)}” is not a supported file type.`)
   return type.kind
 }
@@ -54,12 +59,22 @@ export function fileKind(path: string): FileKind {
 export function createFileItem(path: string): ContentItem {
   const id = randomUUID()
   files.set(id, path)
-  return { id, kind: fileKind(path), title: basename(path), url: `${SCHEME}://media/${id}` }
+  const kind = fileKind(path)
+  return { id, kind, title: basename(path), url: kind === 'slides' ? '' : `${SCHEME}://media/${id}` }
+}
+
+export const filePath = (itemId: string): string | undefined => files.get(itemId)
+
+/** Lets pages load a picture that belongs to an item, for as long as the item is loaded. */
+export function addPicture(itemId: string, path: string): string {
+  const key = `${itemId}/${basename(path)}`
+  files.set(key, path)
+  return `${SCHEME}://media/${key}`
 }
 
 /** Forgets every file that is no longer loaded anywhere. */
 export function retainFiles(ids: Set<string>): void {
-  for (const id of files.keys()) if (!ids.has(id)) files.delete(id)
+  for (const id of files.keys()) if (!ids.has(id.split('/')[0]!)) files.delete(id)
 }
 
 /** Must run before the app is ready. */
@@ -80,7 +95,8 @@ export function handleScheme(): void {
     try {
       if (url.host === 'media') {
         const path = files.get(url.pathname.slice(1))
-        if (path) return await serveFile(path, MEDIA[extname(path).toLowerCase()]!.mime, request.headers.get('range'))
+        const type = path && MEDIA[extname(path).toLowerCase()]
+        if (type) return await serveFile(path, type.mime, request.headers.get('range'))
       } else if (url.host === 'app') {
         const path = normalize(join(appRoot, decodeURIComponent(url.pathname)))
         if (path.startsWith(appRoot + sep)) {
