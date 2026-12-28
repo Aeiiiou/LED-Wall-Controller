@@ -15,6 +15,10 @@ export function parseNumber(v: unknown): number {
   return isNumber(v) ? v : invalid('number')
 }
 
+export function parseId(v: unknown): string {
+  return typeof v === 'string' ? v : invalid('id')
+}
+
 export function parseTarget(v: unknown): Target {
   return v === 'preview' || v === 'live' ? v : invalid('target')
 }

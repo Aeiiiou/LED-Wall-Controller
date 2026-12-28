@@ -1,9 +1,12 @@
+import { join } from 'node:path'
 import { app, type BrowserWindow, session } from 'electron'
 import { Channels } from '../shared/channels'
 import { readDisplays, watchDisplays } from './displays'
 import { registerIpc } from './ipc'
 import { handleScheme, registerScheme, retainFiles } from './media'
 import { OutputController } from './output'
+import { Queue } from './queue'
+import { openSavedQueue } from './queue-db'
 import { SiteViews } from './sites'
 import { startSnapshots } from './snapshots'
 import { applyDisplays, applyReport, clearError, outputLost, setTitle } from './state'
@@ -32,7 +35,16 @@ function start(): void {
 
   store.update((s) => applyDisplays(s, readDisplays()))
   watchDisplays((displays) => store.update((s) => applyDisplays(s, displays)))
-  registerIpc({ store, output, sites, control: () => control })
+
+  const { db, saved, notice } = openSavedQueue(join(app.getPath('userData'), 'wallcontrol.db'))
+  const queue = new Queue(store, db, saved)
+  if (notice) store.update((s) => ({ ...s, notice }))
+  app.on('will-quit', () => {
+    queue.flush()
+    db?.close()
+  })
+
+  registerIpc({ store, queue, output, sites, control: () => control })
 
   control = createControlWindow()
   control.on('closed', () => {

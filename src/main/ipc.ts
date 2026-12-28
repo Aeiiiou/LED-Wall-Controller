@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto'
 import { type BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { Channels } from '../shared/channels'
-import { createFileItem, mediaExtensions } from './media'
+import { mediaExtensions } from './media'
 import type { OutputController } from './output'
+import type { Queue } from './queue'
 import type { SiteViews } from './sites'
 import * as transitions from './state'
 import type { Store } from './store'
@@ -12,6 +13,7 @@ type GetWindow = () => BrowserWindow | null
 
 interface Deps {
   store: Store
+  queue: Queue
   output: OutputController
   sites: SiteViews
   control: GetWindow
@@ -25,7 +27,7 @@ function assertSender(event: IpcMainInvokeEvent, getWindow: GetWindow): void {
   }
 }
 
-export function registerIpc({ store, output, sites, control }: Deps): void {
+export function registerIpc({ store, queue, output, sites, control }: Deps): void {
   const handleFrom =
     (from: GetWindow) =>
     (channel: string, run: (...args: unknown[]) => unknown): void => {
@@ -43,30 +45,35 @@ export function registerIpc({ store, output, sites, control }: Deps): void {
     store.update((s) => transitions.selectWall(s, wallId))
   })
 
-  fromControl(Channels.prepareFile, async () => {
+  fromControl(Channels.addFiles, async () => {
     const parent = control()
     if (!parent) return
     const { filePaths } = await dialog.showOpenDialog(parent, {
-      title: 'Choose a video, image or PDF',
-      properties: ['openFile'],
+      title: 'Choose videos, images or PDFs',
+      properties: ['openFile', 'multiSelections'],
       filters: [{ name: 'Videos, images and PDFs', extensions: mediaExtensions }]
     })
-    if (!filePaths[0]) return
-    const item = createFileItem(filePaths[0])
-    store.update((s) => transitions.prepare(s, item))
+    queue.addFiles(filePaths)
   })
-  fromControl(Channels.prepareSite, (address) => {
-    const url = validate.parseAddress(address)
-    const item = { id: randomUUID(), kind: 'website' as const, title: new URL(url).host, url }
-    store.update((s) => transitions.prepare(s, item))
+  fromControl(Channels.addSite, (address) => queue.addSite(validate.parseAddress(address)))
+  fromControl(Channels.removeEntry, (id) => {
+    const entryId = validate.parseId(id)
+    store.update((s) => transitions.removeEntry(s, entryId))
   })
+  fromControl(Channels.moveEntry, (id, index) => {
+    const entryId = validate.parseId(id)
+    const toIndex = validate.parseNumber(index)
+    store.update((s) => transitions.moveEntry(s, entryId, toIndex))
+  })
+  fromControl(Channels.previewEntry, (id) => queue.preview(validate.parseId(id)))
   fromControl(Channels.preparePattern, () => {
     const item = { id: randomUUID(), kind: 'pattern' as const, title: 'Test pattern', url: '' }
     store.update((s) => transitions.prepare(s, item))
   })
   fromControl(Channels.clearPreview, () => store.update(transitions.clearPreview))
 
-  fromControl(Channels.show, () => store.update(transitions.show))
+  fromControl(Channels.show, () => queue.show())
+  fromControl(Channels.showNext, () => queue.showNext())
   fromControl(Channels.hide, () => store.update(transitions.hide))
   fromControl(Channels.black, () => store.update(transitions.black))
   fromControl(Channels.restore, () => store.update(transitions.restore))

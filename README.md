@@ -17,9 +17,12 @@ Other commands: `npm test`, `npm run typecheck`, `npm run build`, and `npm start
 
 ## Use it
 
-1. Add a file (video, image or PDF), a website, or the test pattern. It opens in **PREVIEW**, which only you see.
-2. Click **Show** to put it on the wall. It replaces whatever was live.
-3. **Black Screen** and **Hide** keep the content loaded, and **Restore** brings it back. Hide uncovers the Windows desktop. **Stop** unloads the content.
+1. Add files (videos, images, PDFs) or websites. They join the **queue**, which is saved between launches.
+2. Click a queued item to prepare it in **PREVIEW**, which only you see. Its fit, volume, loop, page and zoom are remembered.
+3. Click **Show** to put PREVIEW on the wall, or **Show Next** for the item tagged NEXT. Either one replaces whatever was live, and the following item is loaded into PREVIEW if that is empty.
+4. **Black Screen** and **Hide** keep the content loaded, and **Restore** brings it back. Hide uncovers the Windows desktop. **Stop** unloads the content.
+
+The queue stores where files are, not copies. If one is moved or deleted, it is marked as missing.
 
 Video plays if Chromium supports the format. MP4 with H.264 is the safest choice.
 
@@ -28,6 +31,7 @@ Video plays if Chromium supports the format. MP4 with H.264 is the safest choice
 - `src/main`: owns the app state and both windows.
   - `state.ts` holds the rules, with no Electron code in it. `validate.ts` checks everything that arrives over IPC.
   - `output.ts` and `sites.ts` make the output window and website views match the state.
+  - `queue.ts` loads queued items, and `queue-db.ts` saves them with Node's built-in SQLite, in `wallcontrol.db` in the app's data folder.
   - `media.ts` serves the app's pages and the files you pick over a private `wallcontrol://` scheme.
 - `src/preload`: one typed bridge per window.
 - `src/renderer`: `control` and `output` are the two pages. `content` draws items the same way in both.
@@ -35,7 +39,7 @@ Video plays if Chromium supports the format. MP4 with H.264 is the safest choice
 
 ## Rules the output follows
 
-- Nothing reaches the wall until **Show** is clicked, except a black screen when you ask for one.
+- Nothing reaches the wall until **Show** or **Show Next** is clicked, except a black screen when you ask for one.
 - One item is live at a time. Preparing another never changes it.
 - If the wall is unplugged, the output hides. It never moves to another display or comes back by itself.
 - The laptop's primary display can't be used as the wall.

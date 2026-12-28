@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { open } from 'node:fs/promises'
 import { basename, extname, join, normalize, sep } from 'node:path'
 import { protocol } from 'electron'
-import type { ContentItem, ContentKind } from '../shared/types'
+import type { ContentItem } from '../shared/types'
 import { parseRange } from './range'
 
 /**
@@ -13,7 +13,9 @@ import { parseRange } from './range'
 const SCHEME = 'wallcontrol'
 export const APP_ORIGIN = `${SCHEME}://app`
 
-const MEDIA: Record<string, { kind: ContentKind; mime: string }> = {
+type FileKind = 'image' | 'video' | 'pdf'
+
+const MEDIA: Record<string, { kind: FileKind; mime: string }> = {
   '.png': { kind: 'image', mime: 'image/png' },
   '.jpg': { kind: 'image', mime: 'image/jpeg' },
   '.jpeg': { kind: 'image', mime: 'image/jpeg' },
@@ -42,12 +44,17 @@ const APP_MIME: Record<string, string> = {
 
 const files = new Map<string, string>()
 
-export function createFileItem(path: string): ContentItem {
+export function fileKind(path: string): FileKind {
   const type = MEDIA[extname(path).toLowerCase()]
-  if (!type) throw new Error('That file type is not supported.')
+  if (!type) throw new Error(`“${basename(path)}” is not a supported file type.`)
+  return type.kind
+}
+
+/** Each load gets a new id, so the same file can be live and in PREVIEW independently. */
+export function createFileItem(path: string): ContentItem {
   const id = randomUUID()
   files.set(id, path)
-  return { id, kind: type.kind, title: basename(path), url: `${SCHEME}://media/${id}` }
+  return { id, kind: fileKind(path), title: basename(path), url: `${SCHEME}://media/${id}` }
 }
 
 /** Forgets every file that is no longer loaded anywhere. */

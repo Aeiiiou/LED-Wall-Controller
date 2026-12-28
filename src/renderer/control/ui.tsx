@@ -25,7 +25,10 @@ export function Button(props: ButtonProps) {
     <button
       type={type}
       disabled={disabled}
-      onClick={onClick}
+      onClick={(event) => {
+        // An accidental double-click must not put a second item on the wall.
+        if (variant !== 'show' || event.detail < 2) onClick?.()
+      }}
       aria-pressed={pressed}
       aria-label={label}
       className={`cursor-pointer rounded font-medium whitespace-nowrap disabled:cursor-not-allowed disabled:opacity-40 ${focus} ${

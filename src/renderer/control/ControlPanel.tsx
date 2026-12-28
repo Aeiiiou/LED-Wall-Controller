@@ -1,6 +1,8 @@
 import { type ReactNode, useEffect, useState } from 'react'
+import { nextEntry } from '../../shared/queue'
 import type { AppState, DisplayInfo, OutputMode, Slot } from '../../shared/types'
 import { PreviewContent } from './PreviewPane'
+import { QueueList } from './QueueList'
 import { SettingsBar } from './SettingsBar'
 import { Button, inputStyle } from './ui'
 
@@ -46,9 +48,11 @@ export function ControlPanel() {
   const wall = displays.find((d) => d.id === wallId)?.bounds
   const ratio = wall ? wall.width / wall.height : 16 / 9
   const message = error ?? notice
+  const next = nextEntry(state)
+  const nextFailed = preview !== null && preview.entryId === next?.id && preview.error !== null
 
   return (
-    <main className="mx-auto max-w-7xl space-y-5 p-6">
+    <main className="mx-auto max-w-[120rem] space-y-5 p-6">
       <header className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-xl font-semibold">WallControl</h1>
         <AddContent run={run} />
@@ -57,6 +61,7 @@ export function ControlPanel() {
       {/* Kept above everything that changes height, so these buttons never move under the pointer. */}
       <section aria-label="Output controls" className="flex flex-wrap gap-3">
         <Button size="large" variant="show" disabled={!preview || !!preview.error || !hasWall} onClick={() => run(api.show)}>Show</Button>
+        <Button size="large" variant="show" disabled={!next || !hasWall || nextFailed} onClick={() => run(api.showNext)}>Show Next</Button>
         <Button size="large" disabled={!onWall} onClick={() => run(api.hide)}>Hide</Button>
         <Button size="large" disabled={!hasWall || mode === 'black'} onClick={() => run(api.black)}>Black Screen</Button>
         <Button
@@ -76,32 +81,37 @@ export function ControlPanel() {
         </p>
       )}
 
-      <div className="grid grid-cols-2 gap-5">
-        <Pane
-          name="Preview"
-          badge={<Badge style="bg-emerald-700 text-white">PREVIEW</Badge>}
-          slot={preview}
-          ratio={ratio}
-          frame="border-emerald-700"
-          footer={preview && <SettingsBar slot={preview} target="preview" run={run} />}
-          action={preview && <Button onClick={() => run(api.clearPreview)}>Clear preview</Button>}
-        >
-          {preview ? <PreviewContent slot={preview} /> : <Empty>Add something to prepare it here. The LED wall won’t change.</Empty>}
-        </Pane>
+      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_22rem]">
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 gap-5">
+            <Pane
+              name="Preview"
+              badge={<Badge style="bg-emerald-700 text-white">PREVIEW</Badge>}
+              slot={preview}
+              ratio={ratio}
+              frame="border-emerald-700"
+              footer={preview && <SettingsBar slot={preview} target="preview" run={run} />}
+              action={preview && <Button onClick={() => run(api.clearPreview)}>Clear preview</Button>}
+            >
+              {preview ? <PreviewContent slot={preview} /> : <Empty>Add something, or pick an item from the queue, to prepare it here. The LED wall won’t change.</Empty>}
+            </Pane>
 
-        <Pane
-          name="LED wall"
-          badge={<Badge style={STATUS[mode].style}>{STATUS[mode].label}</Badge>}
-          slot={live}
-          ratio={ratio}
-          frame={mode === 'live' ? 'border-red-600' : 'border-neutral-700'}
-          footer={live && <SettingsBar slot={live} target="live" run={run} />}
-        >
-          {mode === 'live' && live ? <Monitor key={live.item.id} title={live.item.title} /> : <Empty>{STATUS[mode].empty}</Empty>}
-        </Pane>
+            <Pane
+              name="LED wall"
+              badge={<Badge style={STATUS[mode].style}>{STATUS[mode].label}</Badge>}
+              slot={live}
+              ratio={ratio}
+              frame={mode === 'live' ? 'border-red-600' : 'border-neutral-700'}
+              footer={live && <SettingsBar slot={live} target="live" run={run} />}
+            >
+              {mode === 'live' && live ? <Monitor key={live.item.id} title={live.item.title} /> : <Empty>{STATUS[mode].empty}</Empty>}
+            </Pane>
+          </div>
+
+          <Displays displays={displays} wallId={wallId} locked={onWall} onSelect={(id) => run(() => api.selectWall(id))} />
+        </div>
+        <QueueList state={state} nextId={next?.id ?? null} run={run} />
       </div>
-
-      <Displays displays={displays} wallId={wallId} locked={onWall} onSelect={(id) => run(() => api.selectWall(id))} />
     </main>
   )
 }
@@ -111,13 +121,13 @@ function AddContent({ run }: { run: (action: () => Promise<void>) => void }) {
   const api = window.wallControl
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="primary" onClick={() => run(api.prepareFile)}>Add file…</Button>
+      <Button variant="primary" onClick={() => run(api.addFiles)}>Add files…</Button>
       <form
         className="flex gap-2"
         onSubmit={(e) => {
           e.preventDefault()
           run(async () => {
-            await api.prepareSite(address)
+            await api.addSite(address)
             setAddress('')
           })
         }}
@@ -207,7 +217,7 @@ function Displays({ displays, wallId, locked, onSelect }: DisplaysProps) {
             ? 'Hide or stop the output to use a different display.'
             : 'Choose the display that is your LED wall.'}
       </p>
-      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+      <ul className="grid grid-cols-2 gap-3 xl:grid-cols-3">
         {displays.map((d) => (
           <li key={d.id}>
             <DisplayCard display={d} selected={d.id === wallId} disabled={d.isPrimary || locked} onSelect={() => onSelect(d.id)} />

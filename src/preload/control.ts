@@ -10,12 +10,16 @@ const api: ControlApi = {
   onState: subscribe<AppState>(Channels.state),
   selectWall: (displayId) => invoke(Channels.selectWall, displayId),
 
-  prepareFile: () => invoke(Channels.prepareFile),
-  prepareSite: (address) => invoke(Channels.prepareSite, address),
+  addFiles: () => invoke(Channels.addFiles),
+  addSite: (address) => invoke(Channels.addSite, address),
+  removeEntry: (entryId) => invoke(Channels.removeEntry, entryId),
+  moveEntry: (entryId, toIndex) => invoke(Channels.moveEntry, entryId, toIndex),
+  previewEntry: (entryId) => invoke(Channels.previewEntry, entryId),
   preparePattern: () => invoke(Channels.preparePattern),
   clearPreview: () => invoke(Channels.clearPreview),
 
   show: () => invoke(Channels.show),
+  showNext: () => invoke(Channels.showNext),
   hide: () => invoke(Channels.hide),
   black: () => invoke(Channels.black),
   restore: () => invoke(Channels.restore),

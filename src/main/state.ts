@@ -4,6 +4,7 @@ import type {
   DisplayInfo,
   ItemReport,
   OutputMode,
+  QueueEntry,
   Settings,
   Slot,
   Target
@@ -17,10 +18,12 @@ export const initialState: AppState = {
   mode: 'off',
   preview: null,
   live: null,
+  queue: [],
+  lastShownId: null,
   notice: null
 }
 
-const defaultSettings: Settings = { paused: false, loop: false, volume: 1, fit: 'contain', page: 1, zoom: 1 }
+export const defaultSettings: Settings = { paused: false, loop: false, volume: 1, fit: 'contain', page: 1, zoom: 1 }
 
 /** Whether the output window is covering the wall. */
 export const isOnWall = (mode: OutputMode): boolean => mode === 'live' || mode === 'black'
@@ -59,11 +62,58 @@ export function selectWall(state: AppState, id: number): AppState {
   return { ...state, wallId: id, notice: null }
 }
 
+const newSlot = (item: ContentItem, entry?: QueueEntry): Slot => ({
+  item,
+  entryId: entry?.id ?? null,
+  settings: entry?.settings ?? defaultSettings,
+  pageCount: null,
+  error: null
+})
+
+// Queue. None of these may touch `live` or `mode`.
+
+function findEntry(state: AppState, entryId: string): QueueEntry {
+  const entry = state.queue.find((e) => e.id === entryId)
+  if (!entry) throw new Error('That item is no longer in the queue.')
+  return entry
+}
+
+export function changeEntry(state: AppState, entryId: string | null, patch: Partial<QueueEntry>): AppState {
+  if (!state.queue.some((e) => e.id === entryId)) return state
+  return { ...state, queue: state.queue.map((e) => (e.id === entryId ? { ...e, ...patch } : e)) }
+}
+
+export function addEntries(state: AppState, entries: QueueEntry[]): AppState {
+  return entries.length ? { ...state, queue: [...state.queue, ...entries] } : state
+}
+
+/** Something already on the wall stays there. Show Next continues from the same place. */
+export function removeEntry(state: AppState, entryId: string): AppState {
+  const index = state.queue.findIndex((e) => e.id === entryId)
+  if (index < 0) return state
+  return {
+    ...state,
+    queue: state.queue.filter((e) => e.id !== entryId),
+    lastShownId: state.lastShownId === entryId ? (state.queue[index - 1]?.id ?? null) : state.lastShownId,
+    preview: state.preview?.entryId === entryId ? null : state.preview
+  }
+}
+
+export function moveEntry(state: AppState, entryId: string, toIndex: number): AppState {
+  const entry = findEntry(state, entryId)
+  const queue = state.queue.filter((e) => e !== entry)
+  queue.splice(clamp(Math.round(toIndex), 0, queue.length), 0, entry)
+  return { ...state, queue }
+}
+
 // Preparing. None of these may touch `live` or `mode`.
 
 export function prepare(state: AppState, item: ContentItem): AppState {
-  const preview: Slot = { item, settings: defaultSettings, pageCount: null, error: null }
-  return { ...state, preview, notice: null }
+  return { ...state, preview: newSlot(item), notice: null }
+}
+
+export function previewEntry(state: AppState, entryId: string, item: ContentItem): AppState {
+  return { ...state, preview: newSlot(item, findEntry(state, entryId)), notice: null }
 }
 
 export function clearPreview(state: AppState): AppState {
@@ -76,7 +126,15 @@ export function show(state: AppState): AppState {
   requireWall(state)
   if (!state.preview) throw new Error('Prepare something in PREVIEW first.')
   if (state.preview.error) throw new Error('The item in PREVIEW could not be loaded.')
-  return { ...state, live: state.preview, preview: null, mode: 'live', notice: null }
+  const lastShownId = state.preview.entryId ?? state.lastShownId
+  return { ...state, live: state.preview, lastShownId, preview: null, mode: 'live', notice: null }
+}
+
+/** Shows a queued item directly, leaving whatever is being prepared in PREVIEW alone. */
+export function showEntry(state: AppState, entryId: string, item: ContentItem): AppState {
+  requireWall(state)
+  const live = newSlot(item, findEntry(state, entryId))
+  return { ...state, live, lastShownId: entryId, mode: 'live', notice: null }
 }
 
 export function hide(state: AppState): AppState {
@@ -124,9 +182,12 @@ export function setSettings(state: AppState, target: Target, patch: Partial<Sett
     ...merged,
     volume: clamp(merged.volume, 0, 1),
     zoom: clamp(merged.zoom, 0.25, 4),
-    page: clamp(Math.round(merged.page), 1, slot.pageCount ?? 1)
+    // Until the PDF has loaded, any page could be valid.
+    page: clamp(Math.round(merged.page), 1, slot.pageCount ?? Infinity)
   }
-  return { ...state, [target]: { ...slot, settings } }
+  const next = { ...state, [target]: { ...slot, settings } }
+  // Preparing is remembered for next time. Adjusting what is live is not.
+  return target === 'preview' ? changeEntry(next, slot.entryId, { settings }) : next
 }
 
 /** Updates whichever slot holds the item. Late reports about replaced items change nothing. */
@@ -139,12 +200,19 @@ function updateItem(state: AppState, itemId: string, change: (slot: Slot) => Slo
 }
 
 export function applyReport(state: AppState, report: ItemReport): AppState {
-  return updateItem(state, report.itemId, (slot) => ({
-    ...slot,
-    pageCount: report.pageCount ?? slot.pageCount,
-    error: report.error ?? slot.error,
-    settings: report.ended ? { ...slot.settings, paused: true } : slot.settings
-  }))
+  return updateItem(state, report.itemId, (slot) => {
+    const pageCount = report.pageCount ?? slot.pageCount
+    return {
+      ...slot,
+      pageCount,
+      error: report.error ?? slot.error,
+      settings: {
+        ...slot.settings,
+        paused: report.ended ?? slot.settings.paused,
+        page: Math.min(slot.settings.page, pageCount ?? Infinity)
+      }
+    }
+  })
 }
 
 export function clearError(state: AppState, itemId: string): AppState {
@@ -152,5 +220,9 @@ export function clearError(state: AppState, itemId: string): AppState {
 }
 
 export function setTitle(state: AppState, itemId: string, title: string): AppState {
-  return updateItem(state, itemId, (slot) => ({ ...slot, item: { ...slot.item, title } }))
+  const next = updateItem(state, itemId, (slot) => ({ ...slot, item: { ...slot.item, title } }))
+  // Name a queued website after its first page, not after wherever it is browsed to later.
+  const slot = [state.preview, state.live].find((s) => s?.item.id === itemId)
+  const entry = state.queue.find((e) => e.id === slot?.entryId)
+  return slot && entry && entry.title === URL.parse(slot.item.url)?.host ? changeEntry(next, entry.id, { title }) : next
 }

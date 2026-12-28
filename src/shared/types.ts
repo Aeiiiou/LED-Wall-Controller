@@ -39,8 +39,21 @@ export interface Settings {
   zoom: number
 }
 
+/** A queued item. Holds no file path, since pages never see those. */
+export interface QueueEntry {
+  id: string
+  kind: Exclude<ContentKind, 'pattern'>
+  title: string
+  /** Kept from preparing it, and used each time it is loaded. */
+  settings: Settings
+  /** The file was not there when last checked. */
+  missing: boolean
+}
+
 export interface Slot {
   item: ContentItem
+  /** The queue entry it was loaded from, if any. */
+  entryId: string | null
   settings: Settings
   /** Known once a PDF has loaded. */
   pageCount: number | null
@@ -62,6 +75,9 @@ export interface AppState {
   preview: Slot | null
   /** Loaded in the output window. */
   live: Slot | null
+  queue: QueueEntry[]
+  /** The queue entry most recently shown. Show Next continues after it. */
+  lastShownId: string | null
   /** Explains a change the user did not make, such as the wall being unplugged. */
   notice: string | null
 }
@@ -90,13 +106,18 @@ export interface ControlApi {
   onState(listener: (state: AppState) => void): Unsubscribe
   selectWall(displayId: number): Promise<void>
 
-  /** Opens a file picker and puts the chosen file in PREVIEW. */
-  prepareFile(): Promise<void>
-  prepareSite(address: string): Promise<void>
+  /** Opens a file picker and adds the chosen files to the queue. */
+  addFiles(): Promise<void>
+  addSite(address: string): Promise<void>
+  removeEntry(entryId: string): Promise<void>
+  moveEntry(entryId: string, toIndex: number): Promise<void>
+  /** Loads a queued item into PREVIEW. */
+  previewEntry(entryId: string): Promise<void>
   preparePattern(): Promise<void>
   clearPreview(): Promise<void>
 
   show(): Promise<void>
+  showNext(): Promise<void>
   hide(): Promise<void>
   black(): Promise<void>
   restore(): Promise<void>

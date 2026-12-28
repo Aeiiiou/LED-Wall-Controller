@@ -36,7 +36,7 @@ export function createControlWindow(): BrowserWindow {
     autoHideMenuBar: true,
     webPreferences: webPreferences('control')
   })
-  win.once('ready-to-show', () => win.show())
+  win.once('ready-to-show', () => win.maximize())
   loadPage(win, 'control')
   return win
 }
