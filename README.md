@@ -24,7 +24,7 @@ Other commands: `npm test`, `npm run typecheck`, `npm run build`, and `npm start
 
 ### PowerPoint
 
-Add a `.pptx`, `.ppsx` or `.ppt` file like any other. WallControl opens a copy in PowerPoint, out of sight, and puts only the slides on the wall. The slide buttons, your notes and a picture of the next slide stay on the laptop.
+Add a `.pptx`, `.ppsx` or `.ppt` file like any other. WallControl opens a copy in PowerPoint, out of sight, and puts only the slides on the wall. The slide buttons stay on the laptop, and **Notes** opens your notes and a picture of the next slide there in large type.
 
 - Animations and transitions play as in PowerPoint. Slides that advance by themselves wait until they are live.
 - The show stops on the last slide instead of ending on a black screen.

@@ -10,6 +10,21 @@
   --color-accent: #3f6fe8;
   --color-live: #e0293d;
   --color-preview: #22c98a;
+
+  --animate-appear: appear 200ms ease-out;
+  --animate-rise: rise 240ms ease-out;
+  --animate-went-live: went-live 900ms ease-out both;
+
+  @keyframes appear {
+    from { opacity: 0; }
+  }
+  @keyframes rise {
+    from { opacity: 0; transform: translateY(0.5rem); }
+  }
+  @keyframes went-live {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
 }
 
 :root {
@@ -21,5 +36,7 @@
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    /* Jumps to the end, so anything that fades out is still gone. */
+    animation-duration: 0s !important;
   }
 }

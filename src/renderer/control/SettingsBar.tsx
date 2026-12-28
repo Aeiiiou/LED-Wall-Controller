@@ -62,23 +62,11 @@ export function SettingsBar({ slot, target, run }: Props) {
     case 'slides':
       if (!slides) return null
       return (
-        <div className="space-y-3">
-          <div className={row}>
-            <Button onClick={() => turn('previous')}>Previous</Button>
-            <Button variant="primary" onClick={() => turn('next')}>Next</Button>
-            <Button disabled={slides.slide === 1} onClick={() => turn('first')}>First slide</Button>
-            <span className="text-sm text-slate-300 tabular-nums">Slide {slides.slide} of {slides.count}</span>
-          </div>
-          <div className="flex gap-3 text-sm">
-            <div className="w-32 shrink-0 space-y-1">
-              <h3 className="text-dim">Next slide</h3>
-              {slides.nextImage ? <img src={slides.nextImage} alt="Next slide" className="w-full rounded border border-line" /> : <p>This is the last slide.</p>}
-            </div>
-            <div className="min-w-0 flex-1 space-y-1">
-              <h3 className="text-dim">Notes, only on this screen</h3>
-              <p className="max-h-20 overflow-y-auto text-base whitespace-pre-wrap">{slides.notes || 'No notes for this slide.'}</p>
-            </div>
-          </div>
+        <div className={row}>
+          <Button onClick={() => turn('previous')}>Previous</Button>
+          <Button variant="primary" onClick={() => turn('next')}>Next</Button>
+          <Button disabled={slides.slide === 1} onClick={() => turn('first')}>First slide</Button>
+          <span className="text-sm text-slate-300 tabular-nums">Slide {slides.slide} of {slides.count}</span>
         </div>
       )
     case 'window':

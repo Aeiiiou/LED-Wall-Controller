@@ -37,7 +37,7 @@ export function Button(props: ButtonProps) {
       }}
       aria-pressed={pressed}
       aria-label={label}
-      className={`cursor-pointer rounded-lg border whitespace-nowrap transition disabled:cursor-not-allowed disabled:opacity-35 ${focusRing} ${sizes[size]} ${
+      className={`cursor-pointer rounded-lg border whitespace-nowrap transition enabled:active:scale-97 disabled:cursor-not-allowed disabled:opacity-35 ${focusRing} ${sizes[size]} ${
         pressed ? 'border-accent bg-accent/25 text-white' : variants[variant]
       }`}
     >

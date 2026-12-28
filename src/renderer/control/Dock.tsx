@@ -1,30 +1,45 @@
 import { useState } from 'react'
 import type { AppState, DisplayInfo } from '../../shared/types'
 import { CardRow } from './CardRow'
+import { NotesView } from './NotesView'
 import { Button, focusRing, inputStyle } from './ui'
+
+export type DockView = 'cards' | 'notes' | 'displays'
+
+const HINT: Record<DockView, string> = {
+  cards: 'Click a card to prepare it in PREVIEW. The LED wall won’t change until you press Show.',
+  notes: 'Your notes and the next slide. Only you see these.',
+  displays: 'Displays'
+}
 
 type Run = (action: () => Promise<void>) => void
 
 interface Props {
   state: AppState
-  choosingWall: boolean
-  onChooseWall: (open: boolean) => void
+  view: DockView
+  onView: (view: DockView) => void
   run: Run
 }
 
-/** The row of things to show, or the display settings in its place. */
-export function Dock({ state, choosingWall, onChooseWall, run }: Props) {
+/** The row of things to show, or the notes or display settings in its place. */
+export function Dock({ state, view, onView, run }: Props) {
+  const toggle = (other: DockView): void => onView(view === other ? 'cards' : other)
   return (
     <section aria-label="Sources" className="flex min-h-0 flex-col gap-2 rounded-2xl border border-line bg-panel p-3">
       <div className="flex items-center gap-2">
         <p className="min-w-0 flex-1 truncate px-1 text-sm text-dim">
-          {choosingWall ? 'Displays' : 'Click a card to prepare it in PREVIEW. The LED wall won’t change until you press Show.'}
+          {HINT[view]}
         </p>
         <Button variant="primary" onClick={() => run(window.wallControl.addFiles)}>Add files…</Button>
         <AddSite run={run} />
-        <Button pressed={choosingWall} onClick={() => onChooseWall(!choosingWall)}>Displays</Button>
+        <Button pressed={view === 'notes'} onClick={() => toggle('notes')}>Notes</Button>
+        <Button pressed={view === 'displays'} onClick={() => toggle('displays')}>Displays</Button>
       </div>
-      <div className="min-h-0 flex-1">{choosingWall ? <Displays state={state} run={run} /> : <CardRow state={state} run={run} />}</div>
+      <div key={view} className="min-h-0 flex-1 animate-appear">
+        {view === 'cards' && <CardRow state={state} run={run} />}
+        {view === 'notes' && <NotesView live={state.live} preview={state.preview} />}
+        {view === 'displays' && <Displays state={state} run={run} />}
+      </div>
     </section>
   )
 }

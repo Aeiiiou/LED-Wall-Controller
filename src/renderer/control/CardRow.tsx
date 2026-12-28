@@ -40,7 +40,7 @@ export function CardRow({ state: { saved, windows, windowsError, preview, live, 
       className="flex h-full items-start gap-3 overflow-x-auto overflow-y-hidden px-1 pt-1 [container-type:size]"
     >
       {saved.map((item, index) => (
-        <li key={item.id} ref={index === saved.length - 1 ? newest : null} className="shrink-0">
+        <li key={item.id} ref={index === saved.length - 1 ? newest : null} className="shrink-0 animate-rise">
           <Card
             title={item.title}
             detail={KIND[item.kind]}
@@ -54,7 +54,7 @@ export function CardRow({ state: { saved, windows, windowsError, preview, live, 
       ))}
       {saved.length > 0 && windows.length > 0 && <li aria-hidden className="mx-1 h-[calc(100cqh-1.25rem)] w-px shrink-0 bg-line" />}
       {windows.map((w) => (
-        <li key={w.hwnd} className="shrink-0">
+        <li key={w.hwnd} className="shrink-0 animate-rise">
           <Card
             title={w.title}
             detail={w.app}
@@ -155,7 +155,7 @@ function Card({ title, detail, note, status, picture, liveSource = null, onPick,
         {/* As tall as the panel allows, less the title and a scrollbar. */}
         <span className="relative block aspect-video h-[calc(100cqh-3.25rem)] bg-black">
           {picture?.picture ? (
-            <img src={picture.picture} alt="" className="absolute inset-0 h-full w-full object-contain" />
+            <img src={picture.picture} alt="" className="absolute inset-0 h-full w-full animate-appear object-contain" />
           ) : (
             <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-dim">
               {picture?.icon ? <img src={picture.icon} alt="" className="h-10 w-10" /> : <span className="text-3xl">{(detail || title)[0]}</span>}

@@ -2,7 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import type { AppState, DisplayInfo, OutputMode, Slot } from '../../shared/types'
 import { APP_CLOSED, hwndOf, isOpening } from '../../shared/windows'
 import { WindowCapture } from '../content/WindowCapture'
-import { Dock, pixels } from './Dock'
+import { Dock, type DockView, pixels } from './Dock'
 import { PreviewContent } from './PreviewPane'
 import { SettingsBar } from './SettingsBar'
 import { Button, focusRing } from './ui'
@@ -21,7 +21,7 @@ const readable = (error: unknown): string =>
 export function ControlPanel() {
   const [state, setState] = useState<AppState | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [choosingWall, setChoosingWall] = useState(false)
+  const [view, setView] = useState<DockView>('cards')
 
   useEffect(() => {
     let pushed = false
@@ -57,15 +57,15 @@ export function ControlPanel() {
     <main className="grid h-screen grid-cols-1 grid-rows-[3.25rem_minmax(0,1fr)_clamp(13rem,30vh,20rem)] gap-3 px-4 pb-4">
       <header className="flex min-w-0 items-center gap-4">
         <h1 className="text-lg font-semibold">WallControl</h1>
-        <WallChip displays={displays} wallId={wallId} onClick={() => setChoosingWall(true)} />
+        <WallChip displays={displays} wallId={wallId} onClick={() => setView('displays')} />
         <div className="min-w-0 flex-1">
           {message && (
-            <p role="alert" title={message} className="line-clamp-2 w-fit rounded-lg border border-amber-500/60 bg-amber-950 px-3 py-1 text-sm leading-snug text-amber-100">
+            <p role="alert" title={message} className="line-clamp-2 w-fit animate-rise rounded-lg border border-amber-500/60 bg-amber-950 px-3 py-1 text-sm leading-snug text-amber-100">
               {message}
             </p>
           )}
         </div>
-        <span role="status" className={`shrink-0 rounded-full px-5 py-1.5 text-sm font-bold ${STATUS[mode].style}`}>{STATUS[mode].label}</span>
+        <span role="status" className={`shrink-0 rounded-full px-5 py-1.5 text-sm font-bold transition-colors duration-300 ${STATUS[mode].style}`}>{STATUS[mode].label}</span>
       </header>
 
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_8rem_minmax(0,1fr)] grid-rows-[minmax(0,1fr)_auto] gap-3">
@@ -80,7 +80,8 @@ export function ControlPanel() {
           footer={preview && <SettingsBar slot={preview} target="preview" run={run} />}
           action={preview && <Button label="Clear preview" onClick={() => run(api.clearPreview)}>Clear</Button>}
         >
-          {preview ? <PreviewContent slot={preview} /> : <Empty>Click a card below to prepare it here. The LED wall won’t change.</Empty>}
+          {/* Only fades: a website is placed where this is, so it must not move. */}
+          {preview ? <div key={preview.item.id} className="h-full animate-appear"><PreviewContent slot={preview} /></div> : <Empty>Click a card below to prepare it here. The LED wall won’t change.</Empty>}
         </Pane>
 
         <div className="flex flex-col justify-center">
@@ -96,6 +97,7 @@ export function ControlPanel() {
           frame={mode === 'live' ? 'outline-live shadow-[0_0_2.25rem] shadow-live/35' : 'outline-line'}
           note={live && <FrozenNote slot={live} state={state} />}
           footer={live && <SettingsBar slot={live} target="live" run={run} />}
+          glow={mode === 'live' ? live?.item.id : null}
         >
           {mode === 'live' && live ? <Monitor key={live.item.id} slot={live} /> : <Empty>{STATUS[mode].empty}</Empty>}
         </Pane>
@@ -115,7 +117,7 @@ export function ControlPanel() {
         </section>
       </div>
 
-      <Dock state={state} choosingWall={choosingWall} onChooseWall={setChoosingWall} run={run} />
+      <Dock state={state} view={view} onView={setView} run={run} />
     </main>
   )
 }
@@ -146,10 +148,12 @@ interface PaneProps {
   /** Laid over the picture, so it takes no room from it. */
   note: ReactNode
   footer: ReactNode
+  /** Glows briefly each time this becomes a different item. */
+  glow?: string | null
   action?: ReactNode
 }
 
-function Pane({ name, tag, tagStyle, slot, ratio, frame, children, note, footer, action }: PaneProps) {
+function Pane({ name, tag, tagStyle, slot, ratio, frame, children, note, footer, glow, action }: PaneProps) {
   return (
     <section aria-label={name} className="flex min-h-0 min-w-0 flex-col gap-3 rounded-2xl border border-line bg-panel p-3">
       <div className="flex h-8 shrink-0 items-center gap-3">
@@ -160,11 +164,13 @@ function Pane({ name, tag, tagStyle, slot, ratio, frame, children, note, footer,
       {/* The same shape as the wall, as large as fits, so what fits here fits there. */}
       <div data-screen className="flex [container-type:size] min-h-0 flex-1 items-center justify-center p-0.5">
         <div
-          className={`relative overflow-hidden rounded-md bg-black outline-2 ${frame}`}
+          className={`relative overflow-hidden rounded-md bg-black outline-2 transition-shadow duration-300 ${frame}`}
           style={{ aspectRatio: ratio, width: `min(100cqw, ${100 * ratio}cqh)` }}
         >
           {slot?.error ? <Empty>{slot.error}</Empty> : children}
           {note}
+          {/* Its key must differ from the picture's, which is keyed by the same item. */}
+          {glow && <div key={`glow-${glow}`} className="pointer-events-none absolute inset-0 animate-went-live shadow-[inset_0_0_3rem] shadow-live" />}
         </div>
       </div>
       <div className="max-h-[45%] min-h-9 shrink-0 space-y-2 overflow-y-auto p-0.5">{footer}</div>
