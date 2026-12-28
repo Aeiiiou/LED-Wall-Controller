@@ -13,6 +13,7 @@ const api: ControlApi = {
   addFiles: () => invoke(Channels.addFiles),
   addSite: (address) => invoke(Channels.addSite, address),
   addWindow: (hwnd) => invoke(Channels.addWindow, hwnd),
+  getPictures: () => invoke(Channels.getPictures),
   removeEntry: (entryId) => invoke(Channels.removeEntry, entryId),
   moveEntry: (entryId, toIndex) => invoke(Channels.moveEntry, entryId, toIndex),
   previewEntry: (entryId) => invoke(Channels.previewEntry, entryId),

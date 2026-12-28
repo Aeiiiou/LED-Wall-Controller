@@ -59,6 +59,13 @@ export interface WindowInfo {
   page: Rect | null
 }
 
+/** What an open window looks like, as image addresses. The icon stands in until there is a picture. */
+export interface WindowPicture {
+  hwnd: number
+  picture: string | null
+  icon: string | null
+}
+
 /** Where a PowerPoint show is. For the operator only, never sent to the wall. */
 export interface SlidesInfo {
   slide: number
@@ -148,6 +155,8 @@ export interface ControlApi {
   addFiles(): Promise<void>
   addSite(address: string): Promise<void>
   addWindow(hwnd: number): Promise<void>
+  /** Small pictures of the open windows. Takes up to a second. */
+  getPictures(): Promise<WindowPicture[]>
   removeEntry(entryId: string): Promise<void>
   moveEntry(entryId: string, toIndex: number): Promise<void>
   /** Loads a queued item into PREVIEW. */

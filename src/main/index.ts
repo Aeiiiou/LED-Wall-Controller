@@ -13,6 +13,7 @@ import { SlideDecks } from './slides'
 import { startSnapshots } from './snapshots'
 import { applyDisplays, applyReport, clearError, deckOpened, outputLost, setSlides, setTitle } from './state'
 import { Store } from './store'
+import { Thumbnails } from './thumbnails'
 import { WindowHelper } from './window-helper'
 import { WindowMover } from './window-mover'
 import { createControlWindow } from './windows'
@@ -68,7 +69,7 @@ function start(): void {
     db?.close()
   })
 
-  registerIpc({ store, queue, output, sites, decks, control: () => control })
+  registerIpc({ store, queue, output, sites, decks, thumbnails: new Thumbnails(() => queue.openWindows), control: () => control })
 
   control = createControlWindow()
   control.on('closed', () => {

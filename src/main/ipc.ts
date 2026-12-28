@@ -8,6 +8,7 @@ import type { SiteViews } from './sites'
 import * as transitions from './state'
 import type { SlideDecks } from './slides'
 import type { Store } from './store'
+import type { Thumbnails } from './thumbnails'
 import * as validate from './validate'
 
 type GetWindow = () => BrowserWindow | null
@@ -18,6 +19,7 @@ interface Deps {
   output: OutputController
   sites: SiteViews
   decks: SlideDecks
+  thumbnails: Thumbnails
   control: GetWindow
 }
 
@@ -29,7 +31,7 @@ function assertSender(event: IpcMainInvokeEvent, getWindow: GetWindow): void {
   }
 }
 
-export function registerIpc({ store, queue, output, sites, decks, control }: Deps): void {
+export function registerIpc({ store, queue, output, sites, decks, thumbnails, control }: Deps): void {
   const handleFrom =
     (from: GetWindow) =>
     (channel: string, run: (...args: unknown[]) => unknown): void => {
@@ -59,6 +61,7 @@ export function registerIpc({ store, queue, output, sites, decks, control }: Dep
   })
   fromControl(Channels.addSite, (address) => queue.addSite(validate.parseAddress(address)))
   fromControl(Channels.addWindow, (hwnd) => queue.addWindow(validate.parseNumber(hwnd)))
+  fromControl(Channels.getPictures, () => thumbnails.read())
   fromControl(Channels.removeEntry, (id) => {
     const entryId = validate.parseId(id)
     store.update((s) => transitions.removeEntry(s, entryId))

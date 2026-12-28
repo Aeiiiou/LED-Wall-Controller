@@ -1,5 +1,25 @@
 @import 'tailwindcss';
 
+@theme {
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', sans-serif;
+  --color-canvas: #0b0d12;
+  --color-panel: #12151c;
+  --color-raised: #1a1e28;
+  --color-line: #2a3140;
+  --color-dim: #98a2b3;
+  --color-accent: #3f6fe8;
+  --color-live: #e0293d;
+  --color-preview: #22c98a;
+}
+
 :root {
   color-scheme: dark;
+  scrollbar-width: thin;
+  scrollbar-color: #3a4257 transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
 }

@@ -17,7 +17,7 @@ Other commands: `npm test`, `npm run typecheck`, `npm run build`, and `npm start
 
 ## Use it
 
-1. Add files (videos, images, PDFs, PowerPoint decks) or websites. They join the **queue**, which is saved between launches.
+1. Use the tabs at the bottom to add open apps, files (videos, images, PDFs, PowerPoint decks) or websites. They join the **queue**, which is saved between launches.
 2. Click a queued item to prepare it in **PREVIEW**, which only you see. Its fit, volume, loop, page and zoom are remembered.
 3. Click **Show** to put PREVIEW on the wall, or **Show Next** for the item tagged NEXT. Either one replaces whatever was live, and the following item is loaded into PREVIEW if that is empty.
 4. **Black Screen** and **Hide** keep the content loaded, and **Restore** brings it back. Hide uncovers the Windows desktop. **Stop** unloads the content.
@@ -43,7 +43,7 @@ Tabs and the address bar are cropped off. This works for any page in Chrome or E
 
 ### Other apps
 
-Add any window from **Open apps**, then choose how to show it:
+**Open apps** shows a picture of each open window, refreshed every few seconds. Point at one to see it live, and click it to add it to the queue. Then choose how to show it:
 
 - **Mirroring** puts a live copy on the wall while the app stays on the laptop. It freezes if the app is minimized. Browsers and similar apps also freeze while another window completely covers them.
 - **Moving** puts the app itself on the wall, maximized. It goes back to where it was on Hide, Stop, or when something else is shown, and also if WallControl closes or crashes.
@@ -61,6 +61,7 @@ Video plays if Chromium supports the format. MP4 with H.264 is the safest choice
   - `output.ts` and `sites.ts` make the output window and website views match the state.
   - `queue.ts` loads queued items, and `queue-db.ts` saves them with Node's built-in SQLite, in `wallcontrol.db` in the app's data folder.
   - `media.ts` serves the app's pages and the files you pick over a private `wallcontrol://` scheme.
+  - `thumbnails.ts` takes the pictures for **Open apps**, only while that tab is open. They are never saved.
   - `window-helper.ts` runs the C# helper. `window-mover.ts` moves windows, and `slides.ts` opens and closes PowerPoint decks, to match the state.
 - `native/WallControl.Helper`: the C# program that lists, moves and returns other apps' windows, and runs PowerPoint shows (`SlideShows.cs`).
 - `src/preload`: one typed bridge per window.

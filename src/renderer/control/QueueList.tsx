@@ -21,14 +21,14 @@ export function QueueList({ state: { queue, preview, live, mode }, nextId, run }
   }
 
   return (
-    <section aria-label="Queue" className="min-w-0 space-y-3">
-      <h2 className="font-medium">Queue</h2>
-      <p className="text-sm text-neutral-400">
+    <section aria-label="Queue" className="flex min-h-0 min-w-0 flex-col gap-3 rounded-2xl border border-line bg-panel p-3">
+      <h2 className="font-semibold">Queue</h2>
+      <p className="text-sm text-dim">
         {queue.length
           ? 'Click an item to prepare it in PREVIEW. Drag to reorder.'
           : 'Files, websites and apps you add are kept here, in order, until you remove them.'}
       </p>
-      <ol className="space-y-2 overflow-y-auto lg:max-h-[calc(100vh-16rem)]">
+      <ol className="min-h-0 flex-1 space-y-2 overflow-y-auto">
         {queue.map((entry, index) => (
           <li
             key={entry.id}
@@ -48,31 +48,37 @@ export function QueueList({ state: { queue, preview, live, mode }, nextId, run }
               endDrag()
             }}
             onDragEnd={endDrag}
-            className={`flex items-center gap-1 rounded border bg-neutral-900 pr-2 ${
-              over === entry.id && dragged !== entry.id ? 'border-sky-400' : 'border-neutral-700'
+            className={`flex items-center gap-1 rounded-xl border bg-raised pr-2 transition ${
+              over === entry.id && dragged !== entry.id
+                ? 'border-sky-400'
+                : live?.entryId === entry.id && mode === 'live'
+                  ? 'border-live'
+                  : preview?.entryId === entry.id
+                    ? 'border-preview'
+                    : 'border-line hover:border-slate-500'
             } ${dragged === entry.id ? 'opacity-50' : ''}`}
           >
             <button
               type="button"
               onClick={() => run(() => api.previewEntry(entry.id))}
-              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded px-2 py-2 text-left hover:bg-neutral-800 focus-visible:outline-2 focus-visible:outline-sky-400"
+              className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-xl px-2 py-2 text-left focus-visible:outline-2 focus-visible:outline-sky-400"
             >
-              <span className="w-5 shrink-0 text-right text-sm text-neutral-400 tabular-nums">{index + 1}</span>
+              <span className="w-5 shrink-0 text-right text-sm text-dim tabular-nums">{index + 1}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate" title={entry.title}>{entry.title}</span>
-                <span className="mt-0.5 flex items-center gap-1.5">
-                  <span className="text-sm text-neutral-400">{KIND[entry.kind]}</span>
+                <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                  <span className="text-sm text-dim">{KIND[entry.kind]}</span>
                   {entry.missing && <Tag style="bg-amber-400 text-black">{entry.kind === 'window' ? 'NOT OPEN' : 'FILE MISSING'}</Tag>}
                   {live?.entryId === entry.id &&
-                    (mode === 'live' ? <Tag style="bg-red-600 text-white">LIVE</Tag> : <Tag style="bg-neutral-600 text-white">LOADED</Tag>)}
-                  {preview?.entryId === entry.id && <Tag style="bg-emerald-700 text-white">PREVIEW</Tag>}
+                    (mode === 'live' ? <Tag style="bg-live text-white">LIVE</Tag> : <Tag style="bg-neutral-600 text-white">LOADED</Tag>)}
+                  {preview?.entryId === entry.id && <Tag style="bg-preview text-black">PREVIEW</Tag>}
                   {nextId === entry.id && <Tag style="bg-neutral-200 text-black">NEXT</Tag>}
                 </span>
               </span>
             </button>
-            <Button label={`Move ${entry.title} up`} disabled={index === 0} onClick={() => run(() => api.moveEntry(entry.id, index - 1))}>↑</Button>
-            <Button label={`Move ${entry.title} down`} disabled={index === queue.length - 1} onClick={() => run(() => api.moveEntry(entry.id, index + 1))}>↓</Button>
-            <Button label={`Remove ${entry.title}`} onClick={() => run(() => api.removeEntry(entry.id))}>✕</Button>
+            <Button size="icon" label={`Move ${entry.title} up`} disabled={index === 0} onClick={() => run(() => api.moveEntry(entry.id, index - 1))}>↑</Button>
+            <Button size="icon" label={`Move ${entry.title} down`} disabled={index === queue.length - 1} onClick={() => run(() => api.moveEntry(entry.id, index + 1))}>↓</Button>
+            <Button size="icon" label={`Remove ${entry.title}`} onClick={() => run(() => api.removeEntry(entry.id))}>✕</Button>
           </li>
         ))}
       </ol>

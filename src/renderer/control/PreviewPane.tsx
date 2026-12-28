@@ -8,7 +8,7 @@ const report = (value: ItemReport): void => void window.wallControl.report(value
 export function PreviewContent({ slot }: { slot: Slot }) {
   const { item, settings } = slot
   if (item.kind === 'website') return <SiteArea />
-  if (isOpening(slot)) return <p className="flex h-full items-center justify-center p-6 text-neutral-400">Opening in PowerPoint…</p>
+  if (isOpening(slot)) return <p className="flex h-full items-center justify-center p-6 text-dim">Opening in PowerPoint…</p>
   return (
     <Content
       key={item.id}
@@ -43,12 +43,10 @@ function SiteArea() {
     send()
     const observer = new ResizeObserver(send)
     observer.observe(area.current!)
-    // Anything above changing height moves the area without resizing it.
-    observer.observe(document.body)
-    window.addEventListener('scroll', send, { passive: true })
+    // Controls below changing height can move the area without resizing it.
+    observer.observe(area.current!.closest('[data-screen]')!)
     return () => {
       observer.disconnect()
-      window.removeEventListener('scroll', send)
       setSiteBounds(null).catch(console.error)
     }
   }, [])

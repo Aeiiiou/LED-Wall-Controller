@@ -5,6 +5,7 @@ export const Channels = {
   addFiles: 'control:add-files',
   addSite: 'control:add-site',
   addWindow: 'control:add-window',
+  getPictures: 'control:get-pictures',
   removeEntry: 'control:remove-entry',
   moveEntry: 'control:move-entry',
   previewEntry: 'control:preview-entry',

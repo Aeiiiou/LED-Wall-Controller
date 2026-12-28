@@ -41,6 +41,10 @@ export class Queue {
     })
   }
 
+  get openWindows(): OpenWindow[] {
+    return this.windows
+  }
+
   addFiles(paths: string[]): void {
     this.add(paths.map((path) => this.createEntry(fileKind(path), basename(path), path)))
   }

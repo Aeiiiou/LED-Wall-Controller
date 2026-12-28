@@ -42,7 +42,7 @@ export function SettingsBar({ slot, target, run }: Props) {
                 step={0.05}
                 value={settings.volume}
                 onChange={(e) => change({ volume: e.target.valueAsNumber })}
-                className="w-24 accent-sky-500"
+                className="w-24 accent-accent"
               />
             </label>
             <FitPicker fit={settings.fit} onChange={(fit) => change({ fit })} />
@@ -54,7 +54,7 @@ export function SettingsBar({ slot, target, run }: Props) {
         <div className={row}>
           <Button disabled={settings.page <= 1} onClick={() => change({ page: settings.page - 1 })}>Previous page</Button>
           <Button disabled={settings.page >= (pageCount ?? 1)} onClick={() => change({ page: settings.page + 1 })}>Next page</Button>
-          <span className="text-sm text-neutral-300 tabular-nums">
+          <span className="text-sm text-slate-300 tabular-nums">
             {pageCount ? `Page ${settings.page} of ${pageCount}` : 'Loading…'}
           </span>
         </div>
@@ -67,16 +67,16 @@ export function SettingsBar({ slot, target, run }: Props) {
             <Button onClick={() => turn('previous')}>Previous</Button>
             <Button variant="primary" onClick={() => turn('next')}>Next</Button>
             <Button disabled={slides.slide === 1} onClick={() => turn('first')}>First slide</Button>
-            <span className="text-sm text-neutral-300 tabular-nums">Slide {slides.slide} of {slides.count}</span>
+            <span className="text-sm text-slate-300 tabular-nums">Slide {slides.slide} of {slides.count}</span>
           </div>
           <div className="flex gap-3 text-sm">
-            <div className="w-2/5 shrink-0 space-y-1">
-              <h3 className="text-neutral-400">Next slide</h3>
-              {slides.nextImage ? <img src={slides.nextImage} alt="Next slide" className="w-full rounded border border-neutral-700" /> : <p>This is the last slide.</p>}
+            <div className="w-32 shrink-0 space-y-1">
+              <h3 className="text-dim">Next slide</h3>
+              {slides.nextImage ? <img src={slides.nextImage} alt="Next slide" className="w-full rounded border border-line" /> : <p>This is the last slide.</p>}
             </div>
             <div className="min-w-0 flex-1 space-y-1">
-              <h3 className="text-neutral-400">Notes, only on this screen</h3>
-              <p className="max-h-40 overflow-y-auto text-base whitespace-pre-wrap">{slides.notes || 'No notes for this slide.'}</p>
+              <h3 className="text-dim">Notes, only on this screen</h3>
+              <p className="max-h-20 overflow-y-auto text-base whitespace-pre-wrap">{slides.notes || 'No notes for this slide.'}</p>
             </div>
           </div>
         </div>
@@ -109,7 +109,7 @@ export function SettingsBar({ slot, target, run }: Props) {
           <Button onClick={() => act('scroll-up')}>Scroll up</Button>
           <Button onClick={() => act('scroll-down')}>Scroll down</Button>
           <Button label="Zoom out" onClick={() => change({ zoom: settings.zoom - 0.25 })}>−</Button>
-          <span className="text-sm text-neutral-300 tabular-nums">{Math.round(settings.zoom * 100)}%</span>
+          <span className="text-sm text-slate-300 tabular-nums">{Math.round(settings.zoom * 100)}%</span>
           <Button label="Zoom in" onClick={() => change({ zoom: settings.zoom + 0.25 })}>+</Button>
         </div>
       )
@@ -155,7 +155,7 @@ function Timeline({ itemId, run }: { itemId: string; run: Props['run'] }) {
         value={now?.time ?? 0}
         disabled={!now}
         onChange={(e) => seek(e.target.valueAsNumber)}
-        className="min-w-0 flex-1 accent-sky-500"
+        className="min-w-0 flex-1 accent-accent"
       />
       <span>{clock(now?.duration ?? 0)}</span>
     </div>

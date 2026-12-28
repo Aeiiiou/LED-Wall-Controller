@@ -29,8 +29,8 @@ export function createControlWindow(): BrowserWindow {
     title: 'WallControl',
     width: 1200,
     height: 800,
-    minWidth: 860,
-    minHeight: 600,
+    minWidth: 1024,
+    minHeight: 640,
     show: false,
     backgroundColor: '#0a0a0a',
     // Too slight to see. Browsers stop drawing behind a solid window, which would freeze a mirrored one.
