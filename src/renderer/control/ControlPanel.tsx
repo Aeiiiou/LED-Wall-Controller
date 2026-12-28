@@ -1,11 +1,19 @@
-import { useEffect, useState } from 'react'
-import type { AppState, DisplayInfo, OutputMode } from '../../shared/types'
+import { type ReactNode, useEffect, useState } from 'react'
+import type { AppState, DisplayInfo, OutputMode, Slot } from '../../shared/types'
+import { PreviewContent } from './PreviewPane'
+import { SettingsBar } from './SettingsBar'
+import { Button, inputStyle } from './ui'
 
-const STATUS: Record<OutputMode, { label: string; detail: string; style: string }> = {
-  closed: { label: 'OFF', detail: 'Nothing is on the LED wall.', style: 'bg-neutral-700 text-neutral-100' },
-  live: { label: 'LIVE', detail: 'The test pattern is on the LED wall.', style: 'bg-red-600 text-white' },
-  black: { label: 'BLACK', detail: 'The LED wall is black. Restore brings the content back.', style: 'bg-white text-black' }
+const STATUS: Record<OutputMode, { label: string; style: string; empty: string }> = {
+  off: { label: 'OFF', style: 'bg-neutral-700 text-neutral-100', empty: 'Nothing is on the LED wall.' },
+  live: { label: 'LIVE', style: 'bg-red-600 text-white', empty: '' },
+  black: { label: 'BLACK', style: 'bg-white text-black', empty: 'The LED wall is black.' },
+  hidden: { label: 'HIDDEN', style: 'bg-amber-400 text-black', empty: 'Hidden. The LED wall shows the desktop.' }
 }
+
+/** Electron puts its own wording in front of errors thrown by the main process. */
+const readable = (error: unknown): string =>
+  error instanceof Error ? error.message.replace(/^Error invoking remote method '.*?': (Error: )?/, '') : String(error)
 
 export function ControlPanel() {
   const [state, setState] = useState<AppState | null>(null)
@@ -17,38 +25,50 @@ export function ControlPanel() {
       pushed = true
       setState(next)
     })
-    window.wallControl.getState().then((next) => !pushed && setState(next), report)
+    window.wallControl.getState().then((next) => !pushed && setState(next), (e: unknown) => setError(readable(e)))
     return unsubscribe
   }, [])
 
-  function report(reason: unknown) {
-    console.error(reason)
-    setError('That did not work. Check the display connection and try again.')
-  }
-
   function run(action: () => Promise<void>) {
     setError(null)
-    action().catch(report)
+    action().catch((e: unknown) => {
+      console.error(e)
+      setError(readable(e))
+    })
   }
 
-  if (!state) return <p className="p-8 text-neutral-400">{error ?? 'Loading displays…'}</p>
+  if (!state) return <p className="p-8 text-neutral-400">{error ?? 'Loading…'}</p>
 
-  const { displays, wallId, mode, notice } = state
-  const status = STATUS[mode]
-  const isOpen = mode !== 'closed'
-  const external = displays.filter((d) => !d.isPrimary)
+  const { displays, wallId, mode, preview, live, notice } = state
   const api = window.wallControl
+  const hasWall = wallId !== null
+  const onWall = mode === 'live' || mode === 'black'
+  const wall = displays.find((d) => d.id === wallId)?.bounds
+  const ratio = wall ? wall.width / wall.height : 16 / 9
   const message = error ?? notice
 
   return (
-    <main className="mx-auto max-w-5xl space-y-8 p-8">
-      <header className="flex items-center justify-between gap-4">
-        <h1 className="text-2xl font-semibold">WallControl</h1>
-        <div className="flex items-center gap-3" role="status">
-          <span className="text-sm text-neutral-300">{status.detail}</span>
-          <span className={`rounded px-3 py-1 text-sm font-bold ${status.style}`}>{status.label}</span>
-        </div>
+    <main className="mx-auto max-w-7xl space-y-5 p-6">
+      <header className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-xl font-semibold">WallControl</h1>
+        <AddContent run={run} />
       </header>
+
+      {/* Kept above everything that changes height, so these buttons never move under the pointer. */}
+      <section aria-label="Output controls" className="flex flex-wrap gap-3">
+        <Button size="large" variant="show" disabled={!preview || !!preview.error || !hasWall} onClick={() => run(api.show)}>Show</Button>
+        <Button size="large" disabled={!onWall} onClick={() => run(api.hide)}>Hide</Button>
+        <Button size="large" disabled={!hasWall || mode === 'black'} onClick={() => run(api.black)}>Black Screen</Button>
+        <Button
+          size="large"
+          variant={mode === 'black' || mode === 'hidden' ? 'primary' : 'normal'}
+          disabled={!hasWall || (mode !== 'black' && mode !== 'hidden')}
+          onClick={() => run(api.restore)}
+        >
+          Restore
+        </Button>
+        <Button size="large" disabled={mode === 'off'} onClick={() => run(api.stop)}>Stop</Button>
+      </section>
 
       {message && (
         <p role="alert" className="rounded border border-amber-500 bg-amber-950 px-4 py-3 text-amber-100">
@@ -56,45 +76,145 @@ export function ControlPanel() {
         </p>
       )}
 
-      <section aria-labelledby="output-heading" className="space-y-3">
-        <h2 id="output-heading" className="text-lg font-medium">Output</h2>
-        <div className="flex flex-wrap gap-3">
-          {isOpen ? (
-            <Button onClick={() => run(api.closeOutput)}>Close Output</Button>
-          ) : (
-            <Button primary disabled={wallId === null} onClick={() => run(api.openOutput)}>Open Output</Button>
-          )}
-          {mode === 'black' ? (
-            <Button primary onClick={() => run(api.restore)}>Restore</Button>
-          ) : (
-            <Button disabled={!isOpen} onClick={() => run(api.black)}>Black Screen</Button>
-          )}
-        </div>
-      </section>
+      <div className="grid grid-cols-2 gap-5">
+        <Pane
+          name="Preview"
+          badge={<Badge style="bg-emerald-700 text-white">PREVIEW</Badge>}
+          slot={preview}
+          ratio={ratio}
+          frame="border-emerald-700"
+          footer={preview && <SettingsBar slot={preview} target="preview" run={run} />}
+          action={preview && <Button onClick={() => run(api.clearPreview)}>Clear preview</Button>}
+        >
+          {preview ? <PreviewContent slot={preview} /> : <Empty>Add something to prepare it here. The LED wall won’t change.</Empty>}
+        </Pane>
 
-      <section aria-labelledby="displays-heading" className="space-y-3">
-        <h2 id="displays-heading" className="text-lg font-medium">Displays</h2>
-        <p className="text-sm text-neutral-400">
-          {external.length === 0
-            ? 'No second display found. Connect the LED wall, then press Win+P and choose Extend.'
-            : isOpen
-              ? 'Close the output to use a different display.'
-              : 'Choose the display that is your LED wall.'}
-        </p>
-        <ul className="grid gap-3 sm:grid-cols-2">
-          {displays.map((d) => (
-            <li key={d.id}>
-              <DisplayCard
-                display={d}
-                selected={d.id === wallId}
-                disabled={d.isPrimary || isOpen}
-                onSelect={() => run(() => api.selectWall(d.id))}
-              />
-            </li>
-          ))}
-        </ul>
-      </section>
+        <Pane
+          name="LED wall"
+          badge={<Badge style={STATUS[mode].style}>{STATUS[mode].label}</Badge>}
+          slot={live}
+          ratio={ratio}
+          frame={mode === 'live' ? 'border-red-600' : 'border-neutral-700'}
+          footer={live && <SettingsBar slot={live} target="live" run={run} />}
+        >
+          {mode === 'live' && live ? <Monitor key={live.item.id} title={live.item.title} /> : <Empty>{STATUS[mode].empty}</Empty>}
+        </Pane>
+      </div>
+
+      <Displays displays={displays} wallId={wallId} locked={onWall} onSelect={(id) => run(() => api.selectWall(id))} />
     </main>
+  )
+}
+
+function AddContent({ run }: { run: (action: () => Promise<void>) => void }) {
+  const [address, setAddress] = useState('')
+  const api = window.wallControl
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button variant="primary" onClick={() => run(api.prepareFile)}>Add file…</Button>
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault()
+          run(async () => {
+            await api.prepareSite(address)
+            setAddress('')
+          })
+        }}
+      >
+        <input
+          type="text"
+          inputMode="url"
+          aria-label="Website address"
+          placeholder="https://example.com"
+          value={address}
+          onChange={(e) => setAddress(e.target.value)}
+          className={`w-64 ${inputStyle}`}
+        />
+        <Button type="submit" disabled={!address.trim()}>Add website</Button>
+      </form>
+      <Button onClick={() => run(api.preparePattern)}>Test pattern</Button>
+    </div>
+  )
+}
+
+interface PaneProps {
+  name: string
+  badge: ReactNode
+  slot: Slot | null
+  ratio: number
+  frame: string
+  children: ReactNode
+  footer: ReactNode
+  action?: ReactNode
+}
+
+function Pane({ name, badge, slot, ratio, frame, children, footer, action }: PaneProps) {
+  return (
+    <section aria-label={name} className="min-w-0 space-y-3">
+      <div className="flex h-9 items-center gap-3">
+        {badge}
+        <h2 className="min-w-0 truncate text-sm text-neutral-300" title={slot?.item.title}>{slot?.item.title ?? 'Empty'}</h2>
+        <div className="ml-auto shrink-0">{action}</div>
+      </div>
+      {/* Same shape as the wall, so what fits here fits there. */}
+      <div
+        className={`mx-auto box-content overflow-hidden border-2 bg-black ${frame}`}
+        style={{ aspectRatio: ratio, width: `min(100% - 4px, ${45 * ratio}vh)` }}
+      >
+        {slot?.error ? <Empty>{slot.error}</Empty> : children}
+      </div>
+      <div className="space-y-2">{footer}</div>
+    </section>
+  )
+}
+
+function Badge({ style, children }: { style: string; children: ReactNode }) {
+  return <span role="status" className={`shrink-0 rounded px-3 py-1 text-sm font-bold ${style}`}>{children}</span>
+}
+
+function Empty({ children }: { children: ReactNode }) {
+  return <p className="flex h-full items-center justify-center p-6 text-center text-neutral-400">{children}</p>
+}
+
+/** A real picture of the wall, refreshed about once a second. */
+function Monitor({ title }: { title: string }) {
+  const [picture, setPicture] = useState<string | null>(null)
+  useEffect(() => window.wallControl.onSnapshot(setPicture), [])
+  return picture ? (
+    <img src={picture} alt={`${title}, as shown on the LED wall`} className="h-full w-full object-contain" />
+  ) : (
+    <Empty>Waiting for a picture of the LED wall…</Empty>
+  )
+}
+
+interface DisplaysProps {
+  displays: DisplayInfo[]
+  wallId: number | null
+  locked: boolean
+  onSelect: (id: number) => void
+}
+
+function Displays({ displays, wallId, locked, onSelect }: DisplaysProps) {
+  const hasExternal = displays.some((d) => !d.isPrimary)
+  return (
+    <section aria-labelledby="displays-heading" className="space-y-3">
+      <h2 id="displays-heading" className="font-medium">Displays</h2>
+      <p className="text-sm text-neutral-400">
+        {!hasExternal
+          ? 'No second display found. Connect the LED wall, then press Win+P and choose Extend.'
+          : locked
+            ? 'Hide or stop the output to use a different display.'
+            : 'Choose the display that is your LED wall.'}
+      </p>
+      <ul className="grid grid-cols-2 gap-3 lg:grid-cols-3">
+        {displays.map((d) => (
+          <li key={d.id}>
+            <DisplayCard display={d} selected={d.id === wallId} disabled={d.isPrimary || locked} onSelect={() => onSelect(d.id)} />
+          </li>
+        ))}
+      </ul>
+    </section>
   )
 }
 
@@ -110,33 +230,17 @@ function DisplayCard(props: { display: DisplayInfo; selected: boolean; disabled:
       aria-pressed={selected}
       disabled={disabled}
       onClick={onSelect}
-      className={`w-full rounded border p-4 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
+      className={`w-full rounded border p-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 ${
         selected ? 'border-sky-400 bg-sky-950' : 'border-neutral-700 bg-neutral-900'
       } ${disabled ? '' : 'cursor-pointer hover:border-sky-400'}`}
     >
       <span className="flex items-baseline justify-between gap-3">
-        <span className="font-medium">{d.label}</span>
+        <span className="truncate font-medium">{d.label}</span>
         <span className="shrink-0 text-sm text-neutral-300">{role}</span>
       </span>
       <span className="mt-1 block text-sm text-neutral-400">
         {width} × {height}, {Math.round(d.scaleFactor * 100)}% scale
       </span>
-    </button>
-  )
-}
-
-function Button(props: { primary?: boolean; disabled?: boolean; onClick: () => void; children: string }) {
-  const { primary, disabled, onClick, children } = props
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      onClick={onClick}
-      className={`min-w-36 cursor-pointer rounded px-5 py-3 font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-400 disabled:cursor-not-allowed disabled:opacity-40 ${
-        primary ? 'bg-sky-600 text-white enabled:hover:bg-sky-500' : 'bg-neutral-800 enabled:hover:bg-neutral-700'
-      }`}
-    >
-      {children}
     </button>
   )
 }

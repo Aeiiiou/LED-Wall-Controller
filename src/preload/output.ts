@@ -1,14 +1,14 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer } from 'electron'
 import { Channels } from '../shared/channels'
-import type { OutputApi, OutputMode } from '../shared/types'
+import type { OutputApi, OutputState } from '../shared/types'
+import { subscribe } from './subscribe'
 
 const api: OutputApi = {
-  getMode: () => ipcRenderer.invoke(Channels.getMode),
-  onMode: (listener) => {
-    const handler = (_event: IpcRendererEvent, mode: OutputMode): void => listener(mode)
-    ipcRenderer.on(Channels.mode, handler)
-    return () => ipcRenderer.removeListener(Channels.mode, handler)
-  }
+  getState: () => ipcRenderer.invoke(Channels.getOutputState),
+  onState: subscribe<OutputState>(Channels.outputState),
+  onSeek: subscribe<number>(Channels.outputSeek),
+  report: (report) => ipcRenderer.invoke(Channels.outputReport, report),
+  reportTime: (time) => ipcRenderer.invoke(Channels.reportTime, time)
 }
 
 contextBridge.exposeInMainWorld('wallOutput', api)

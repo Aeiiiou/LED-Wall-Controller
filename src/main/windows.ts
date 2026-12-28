@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { BrowserWindow, type WebPreferences } from 'electron'
+import { APP_ORIGIN } from './media'
 
 export type PageName = 'control' | 'output'
 
@@ -7,7 +8,9 @@ const webPreferences = (page: PageName): WebPreferences => ({
   preload: join(import.meta.dirname, `../preload/${page}.cjs`),
   contextIsolation: true,
   sandbox: true,
-  nodeIntegration: false
+  nodeIntegration: false,
+  // Keep drawing at full speed while covered or in the background.
+  backgroundThrottling: false
 })
 
 /** Loads a bundled page and pins the window to it: no popups, no navigation. */
@@ -15,11 +18,8 @@ function loadPage(win: BrowserWindow, page: PageName): void {
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-navigate', (event) => event.preventDefault())
 
-  const devServer = process.env['ELECTRON_RENDERER_URL']
-  const loading = devServer
-    ? win.loadURL(`${devServer}/${page}/index.html`)
-    : win.loadFile(join(import.meta.dirname, `../renderer/${page}/index.html`))
-  loading.catch((error: unknown) => {
+  const origin = process.env['ELECTRON_RENDERER_URL'] ?? APP_ORIGIN
+  win.loadURL(`${origin}/${page}/index.html`).catch((error: unknown) => {
     if (!win.isDestroyed()) console.error(`Could not load the ${page} page`, error)
   })
 }
@@ -27,10 +27,10 @@ function loadPage(win: BrowserWindow, page: PageName): void {
 export function createControlWindow(): BrowserWindow {
   const win = new BrowserWindow({
     title: 'WallControl',
-    width: 1100,
-    height: 720,
-    minWidth: 760,
-    minHeight: 560,
+    width: 1200,
+    height: 800,
+    minWidth: 860,
+    minHeight: 600,
     show: false,
     backgroundColor: '#0a0a0a',
     autoHideMenuBar: true,
@@ -57,7 +57,10 @@ export function createOutputWindow(): BrowserWindow {
     // Clicking the wall must not take keyboard focus from the control panel.
     focusable: false,
     backgroundColor: '#000000',
-    webPreferences: { ...webPreferences('output'), backgroundThrottling: false }
+    webPreferences: {
+      ...webPreferences('output'),
+      autoplayPolicy: 'no-user-gesture-required'
+    }
   })
   loadPage(win, 'output')
   return win

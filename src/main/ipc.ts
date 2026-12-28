@@ -1,9 +1,21 @@
-import { type BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { randomUUID } from 'node:crypto'
+import { type BrowserWindow, dialog, ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { Channels } from '../shared/channels'
+import { createFileItem, mediaExtensions } from './media'
+import type { OutputController } from './output'
+import type { SiteViews } from './sites'
 import * as transitions from './state'
 import type { Store } from './store'
+import * as validate from './validate'
 
 type GetWindow = () => BrowserWindow | null
+
+interface Deps {
+  store: Store
+  output: OutputController
+  sites: SiteViews
+  control: GetWindow
+}
 
 /** Accept calls only from the top frame of the window the channel belongs to. */
 function assertSender(event: IpcMainInvokeEvent, getWindow: GetWindow): void {
@@ -13,22 +25,84 @@ function assertSender(event: IpcMainInvokeEvent, getWindow: GetWindow): void {
   }
 }
 
-export function registerIpc(store: Store, control: GetWindow, output: GetWindow): void {
-  const handle = (channel: string, from: GetWindow, run: (arg: unknown) => unknown): void => {
-    ipcMain.handle(channel, (event, arg: unknown) => {
-      assertSender(event, from)
-      return run(arg)
-    })
-  }
+export function registerIpc({ store, output, sites, control }: Deps): void {
+  const handleFrom =
+    (from: GetWindow) =>
+    (channel: string, run: (...args: unknown[]) => unknown): void => {
+      ipcMain.handle(channel, (event, ...args: unknown[]) => {
+        assertSender(event, from)
+        return run(...args)
+      })
+    }
+  const fromControl = handleFrom(control)
+  const fromOutput = handleFrom(() => output.window)
 
-  handle(Channels.getState, control, () => store.state)
-  handle(Channels.selectWall, control, (id) => {
-    if (typeof id !== 'number' || !Number.isFinite(id)) throw new Error('Invalid display id.')
-    store.update((s) => transitions.selectWall(s, id))
+  fromControl(Channels.getState, () => store.state)
+  fromControl(Channels.selectWall, (id) => {
+    const wallId = validate.parseNumber(id)
+    store.update((s) => transitions.selectWall(s, wallId))
   })
-  handle(Channels.openOutput, control, () => store.update(transitions.openOutput))
-  handle(Channels.closeOutput, control, () => store.update(transitions.closeOutput))
-  handle(Channels.black, control, () => store.update(transitions.black))
-  handle(Channels.restore, control, () => store.update(transitions.restore))
-  handle(Channels.getMode, output, () => store.state.mode)
+
+  fromControl(Channels.prepareFile, async () => {
+    const parent = control()
+    if (!parent) return
+    const { filePaths } = await dialog.showOpenDialog(parent, {
+      title: 'Choose a video, image or PDF',
+      properties: ['openFile'],
+      filters: [{ name: 'Videos, images and PDFs', extensions: mediaExtensions }]
+    })
+    if (!filePaths[0]) return
+    const item = createFileItem(filePaths[0])
+    store.update((s) => transitions.prepare(s, item))
+  })
+  fromControl(Channels.prepareSite, (address) => {
+    const url = validate.parseAddress(address)
+    const item = { id: randomUUID(), kind: 'website' as const, title: new URL(url).host, url }
+    store.update((s) => transitions.prepare(s, item))
+  })
+  fromControl(Channels.preparePattern, () => {
+    const item = { id: randomUUID(), kind: 'pattern' as const, title: 'Test pattern', url: '' }
+    store.update((s) => transitions.prepare(s, item))
+  })
+  fromControl(Channels.clearPreview, () => store.update(transitions.clearPreview))
+
+  fromControl(Channels.show, () => store.update(transitions.show))
+  fromControl(Channels.hide, () => store.update(transitions.hide))
+  fromControl(Channels.black, () => store.update(transitions.black))
+  fromControl(Channels.restore, () => store.update(transitions.restore))
+  fromControl(Channels.stop, () => store.update(transitions.stop))
+
+  fromControl(Channels.setSettings, (target, patch) => {
+    const slot = validate.parseTarget(target)
+    const settings = validate.parseSettings(patch)
+    store.update((s) => transitions.setSettings(s, slot, settings))
+  })
+  fromControl(Channels.seek, (time) => output.seek(Math.max(0, validate.parseNumber(time))))
+  fromControl(Channels.siteAction, (target, action) => {
+    const slot = store.state[validate.parseTarget(target)]
+    if (slot) sites.act(slot.item.id, validate.parseSiteAction(action))
+  })
+  fromControl(Channels.setSiteBounds, (bounds) => {
+    const rect = validate.parseRect(bounds)
+    // The page measures in CSS pixels, which differ from window pixels if it is zoomed.
+    const zoom = control()?.webContents.getZoomFactor() ?? 1
+    const scaled = rect && {
+      x: Math.round(rect.x * zoom),
+      y: Math.round(rect.y * zoom),
+      width: Math.round(rect.width * zoom),
+      height: Math.round(rect.height * zoom)
+    }
+    sites.setPreviewBounds(scaled, store.state)
+  })
+
+  const applyReport = (report: unknown): void => {
+    const parsed = validate.parseReport(report)
+    store.update((s) => transitions.applyReport(s, parsed))
+  }
+  fromControl(Channels.controlReport, applyReport)
+  fromOutput(Channels.outputReport, applyReport)
+  fromOutput(Channels.getOutputState, () => output.outputState)
+  fromOutput(Channels.reportTime, (time) => {
+    control()?.webContents.send(Channels.playbackTime, validate.parseTime(time))
+  })
 }

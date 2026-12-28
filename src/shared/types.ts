@@ -14,16 +14,73 @@ export interface DisplayInfo {
   isPrimary: boolean
 }
 
-/** closed: no output on the wall. live: content visible. black: covering the wall in black. */
-export type OutputMode = 'closed' | 'live' | 'black'
+export type ContentKind = 'pattern' | 'image' | 'video' | 'pdf' | 'website'
+
+export interface ContentItem {
+  id: string
+  kind: ContentKind
+  title: string
+  /** Where a page loads it from. Empty for the test pattern. Never a file path. */
+  url: string
+}
+
+export type Fit = 'contain' | 'cover' | 'fill'
+
+/** How an item is shown. Every kind carries all of them and uses the ones that apply. */
+export interface Settings {
+  paused: boolean
+  loop: boolean
+  /** 0 to 1 */
+  volume: number
+  fit: Fit
+  /** 1-based PDF page */
+  page: number
+  /** Website zoom, where 1 is 100% */
+  zoom: number
+}
+
+export interface Slot {
+  item: ContentItem
+  settings: Settings
+  /** Known once a PDF has loaded. */
+  pageCount: number | null
+  error: string | null
+}
+
+/**
+ * off: no output on the wall. live: content visible. black: covering the wall in black.
+ * hidden: content kept ready, but the wall shows the Windows desktop.
+ */
+export type OutputMode = 'off' | 'live' | 'black' | 'hidden'
 
 export interface AppState {
   displays: DisplayInfo[]
   /** The display chosen as the LED wall, or null when none is available or chosen. */
   wallId: number | null
   mode: OutputMode
+  /** Being prepared. Only the operator sees it. */
+  preview: Slot | null
+  /** Loaded in the output window. */
+  live: Slot | null
   /** Explains a change the user did not make, such as the wall being unplugged. */
   notice: string | null
+}
+
+export type Target = 'preview' | 'live'
+export type SiteAction = 'reload' | 'back' | 'scroll-up' | 'scroll-down'
+
+export interface PlaybackTime {
+  itemId: string
+  time: number
+  duration: number
+}
+
+/** What a page tells the main process about an item it is rendering. */
+export interface ItemReport {
+  itemId: string
+  pageCount?: number
+  error?: string
+  ended?: true
 }
 
 export type Unsubscribe = () => void
@@ -32,13 +89,40 @@ export interface ControlApi {
   getState(): Promise<AppState>
   onState(listener: (state: AppState) => void): Unsubscribe
   selectWall(displayId: number): Promise<void>
-  openOutput(): Promise<void>
-  closeOutput(): Promise<void>
+
+  /** Opens a file picker and puts the chosen file in PREVIEW. */
+  prepareFile(): Promise<void>
+  prepareSite(address: string): Promise<void>
+  preparePattern(): Promise<void>
+  clearPreview(): Promise<void>
+
+  show(): Promise<void>
+  hide(): Promise<void>
   black(): Promise<void>
   restore(): Promise<void>
+  stop(): Promise<void>
+
+  setSettings(target: Target, patch: Partial<Settings>): Promise<void>
+  seek(time: number): Promise<void>
+  siteAction(target: Target, action: SiteAction): Promise<void>
+  /** Where the previewed website should appear in the control window, or null for nowhere. */
+  setSiteBounds(bounds: Rect | null): Promise<void>
+  report(report: ItemReport): Promise<void>
+
+  onPlaybackTime(listener: (time: PlaybackTime) => void): Unsubscribe
+  /** A small picture of the wall about once a second while live. */
+  onSnapshot(listener: (dataUrl: string) => void): Unsubscribe
+}
+
+export interface OutputState {
+  mode: OutputMode
+  slot: Slot | null
 }
 
 export interface OutputApi {
-  getMode(): Promise<OutputMode>
-  onMode(listener: (mode: OutputMode) => void): Unsubscribe
+  getState(): Promise<OutputState>
+  onState(listener: (state: OutputState) => void): Unsubscribe
+  onSeek(listener: (time: number) => void): Unsubscribe
+  report(report: ItemReport): Promise<void>
+  reportTime(time: PlaybackTime): Promise<void>
 }
